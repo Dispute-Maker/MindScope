@@ -81,12 +81,12 @@ const HERO_CHASE_THOUGHTS = [
 ];
 
 const HERO_FALLING_PETALS = [
-  { left: '8%', sizeW: 7, sizeH: 4.5, color: '#E8B8B2', dur: 14.5, delay: 0.5, dir: 'right', mobileHide: false },
-  { left: '22%', sizeW: 6, sizeH: 4, color: '#FAF4EC', dur: 17.2, delay: 4.2, dir: 'left', mobileHide: true },
-  { left: '46%', sizeW: 6.5, sizeH: 4, color: '#E5ADA6', dur: 15.8, delay: 8.6, dir: 'right', mobileHide: true },
-  { left: '66%', sizeW: 7.5, sizeH: 5, color: '#F9F2EA', dur: 13.6, delay: 1.8, dir: 'left', mobileHide: false },
-  { left: '78%', sizeW: 6.5, sizeH: 4.5, color: '#E7B5AF', dur: 16.4, delay: 6.1, dir: 'right', mobileHide: false },
-  { left: '91%', sizeW: 7, sizeH: 4.5, color: '#DF9F98', dur: 14.9, delay: 10.4, dir: 'left', mobileHide: true },
+  { left: '8%', sizeW: 7, sizeH: 4.5, color: '#E8A49B', dur: 14.5, delay: 0.5, dir: 'right', mobileHide: false },
+  { left: '22%', sizeW: 6, sizeH: 4, color: '#FFF7F0', dur: 17.2, delay: 4.2, dir: 'left', mobileHide: true },
+  { left: '46%', sizeW: 6.5, sizeH: 4, color: '#E3978E', dur: 15.8, delay: 8.6, dir: 'right', mobileHide: true },
+  { left: '66%', sizeW: 7.5, sizeH: 5, color: '#FCF4EC', dur: 13.6, delay: 1.8, dir: 'left', mobileHide: false },
+  { left: '78%', sizeW: 6.5, sizeH: 4.5, color: '#EAACA4', dur: 16.4, delay: 6.1, dir: 'right', mobileHide: false },
+  { left: '91%', sizeW: 7, sizeH: 4.5, color: '#D98C83', dur: 14.9, delay: 10.4, dir: 'left', mobileHide: true },
 ] as const;
 
 const SUNLIT_MOTES = [
@@ -124,26 +124,26 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
 
     const skyTopColor =
       eveningWarmth > 0.25
-        ? '#D6CCE0'
+        ? '#C5B8D8'
         : meadowBloom > 0.35
-          ? '#D4D6E4'
-          : '#C2DCE6';
+          ? '#BCC6DD'
+          : '#A3CBE0';
     const skyMidColor =
       eveningWarmth > 0.25
-        ? '#F5DFD6'
+        ? '#F3D7CC'
         : meadowBloom > 0.35
-          ? '#F7E7DF'
-          : '#ECEFE6';
+          ? '#F3E2D8'
+          : '#E1ECE9';
     const skyHorizonColor =
-      eveningWarmth > 0.25 ? '#FAEAD8' : '#FAF0DF';
+      eveningWarmth > 0.25 ? '#FCE5CE' : '#FBEED8';
 
     return (
       <>
-        {/* Living atmospheric watercolor sky wash with warm sunlit horizon bloom */}
+        {/* Living atmospheric watercolor sky wash with subtle warm upper-left morning sunlight */}
         <div
           className="absolute inset-0 transition-colors duration-700"
           style={{
-            background: `radial-gradient(ellipse 68% 45% at 24% 24%, rgba(255, 248, 224, 0.52) 0%, rgba(255, 248, 224, 0) 72%), linear-gradient(180deg, ${skyTopColor} 0%, ${skyMidColor} 48%, ${skyHorizonColor} 100%)`,
+            background: `radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, ${skyTopColor} 0%, ${skyMidColor} 49%, ${skyHorizonColor} 100%)`,
           }}
         />
 
@@ -196,10 +196,10 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
             <path
               d="M210 364 C350 320, 490 282, 650 248 C745 229, 825 236, 910 256"
               fill="none"
-              stroke="#FFF9EA"
-              strokeWidth="4.5"
+              stroke="#FFF8E2"
+              strokeWidth="4.8"
               strokeLinecap="round"
-              opacity="0.46"
+              opacity="0.54"
             />
             <path
               d="M840 375 C1040 318, 1245 278, 1590 315 L1590 540 L840 540 Z"
@@ -215,29 +215,38 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               d="M-160 470 C140 398, 390 368, 665 362 C920 356, 1150 408, 1620 448 L1620 720 L-160 720 Z"
               fill="url(#mid-hill-wash)"
             />
-            {/* Subtle watercolor sunlit hill crests & mossy valley hollows inside the existing hill */}
+            {/* Gentle sunlit upper-hill rim separating midground pasture from valley mist */}
+            <path
+              d="M-140 468 C145 397, 392 368, 665 362 C915 357, 1145 408, 1595 446"
+              fill="none"
+              stroke="#E9ECAA"
+              strokeWidth="4"
+              strokeLinecap="round"
+              opacity="0.46"
+            />
+            {/* Watercolor sunlit hill crests & deeper mossy valley hollows for clear mid-ground relief */}
             <g>
               <ellipse cx="470" cy="435" rx="285" ry="62" fill="url(#hill-sun-patch)" />
-              <ellipse cx="965" cy="462" rx="270" ry="56" fill="url(#hill-sun-patch)" opacity="0.72" />
+              <ellipse cx="965" cy="462" rx="270" ry="56" fill="url(#hill-sun-patch)" opacity="0.78" />
               <ellipse cx="185" cy="510" rx="250" ry="66" fill="url(#hill-shadow-patch)" />
-              <ellipse cx="765" cy="505" rx="280" ry="62" fill="url(#hill-shadow-patch)" opacity="0.76" />
-              <ellipse cx="1290" cy="518" rx="260" ry="68" fill="url(#hill-shadow-patch)" opacity="0.82" />
+              <ellipse cx="765" cy="505" rx="280" ry="62" fill="url(#hill-shadow-patch)" opacity="0.82" />
+              <ellipse cx="1290" cy="518" rx="260" ry="68" fill="url(#hill-shadow-patch)" opacity="0.88" />
               {/* Delicate painted countryside pasture contour bands */}
               <path
                 d="M-40 492 C200 452, 390 442, 560 462"
                 fill="none"
-                stroke="#8FA36D"
+                stroke="#6E8A4C"
                 strokeWidth="12"
                 strokeLinecap="round"
-                opacity="0.22"
+                opacity="0.26"
               />
               <path
                 d="M790 445 C980 434, 1180 456, 1460 486"
                 fill="none"
-                stroke="#91A56F"
+                stroke="#718D4F"
                 strokeWidth="11"
                 strokeLinecap="round"
-                opacity="0.2"
+                opacity="0.24"
               />
             </g>
 
@@ -247,10 +256,10 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
               fill="none"
-              stroke="#8F9E6E"
-              strokeWidth={lerp(31, 46, scrollCanopy)}
+              stroke="#6F8650"
+              strokeWidth={lerp(33, 48, scrollCanopy)}
               strokeLinecap="round"
-              opacity={0.34 * (1 - scrollCanopy * 0.35)}
+              opacity={0.4 * (1 - scrollCanopy * 0.35)}
             />
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
@@ -258,15 +267,15 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               stroke="url(#stone-path-wash)"
               strokeWidth={lerp(24, 38, scrollCanopy)}
               strokeLinecap="round"
-              opacity={0.86 * (1 - scrollCanopy * 0.35)}
+              opacity={0.9 * (1 - scrollCanopy * 0.35)}
             />
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645"
               fill="none"
-              stroke="#9B907E"
-              strokeWidth="1.25"
+              stroke="#91836E"
+              strokeWidth="1.35"
               strokeDasharray="6 9"
-              opacity={0.38 * villageFade}
+              opacity={0.44 * villageFade}
             />
           </g>
 
@@ -287,42 +296,59 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               d="M-120 622 C180 582, 460 594, 760 618 C1050 640, 1290 595, 1620 578 L1620 880 L-120 880 Z"
               fill="url(#foreground-meadow-wash)"
             />
-            {/* Rich watercolor meadow variation: sunlit warm chartreuse pools & deeper mossy corners */}
+            {/* Soft sunlit upper crest along foreground meadow separating it from midground hills */}
+            <path
+              d="M-100 620 C180 582, 460 594, 760 618 C1050 640, 1290 595, 1600 580"
+              fill="none"
+              stroke="#ECEEA9"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              opacity="0.48"
+            />
+            {/* Rich watercolor meadow variation: sunlit warm chartreuse pools & deeper mossy foreground corners */}
             <g>
-              <ellipse cx="440" cy="656" rx="320" ry="52" fill="#E6E5A3" opacity="0.48" />
-              <ellipse cx="980" cy="672" rx="300" ry="50" fill="#DDE09B" opacity="0.44" />
-              <ellipse cx="290" cy="705" rx="280" ry="48" fill="#A5BA78" opacity="0.42" />
-              <ellipse cx="940" cy="720" rx="330" ry="54" fill="#9CB370" opacity="0.42" />
-              <ellipse cx="140" cy="800" rx="340" ry="68" fill="#819A5D" opacity="0.32" />
-              <ellipse cx="1290" cy="790" rx="360" ry="74" fill="#7F995B" opacity="0.34" />
+              <ellipse cx="440" cy="656" rx="320" ry="52" fill="#E3E48F" opacity="0.54" />
+              <ellipse cx="980" cy="672" rx="300" ry="50" fill="#D5DD84" opacity="0.5" />
+              <ellipse cx="290" cy="705" rx="280" ry="48" fill="#89A95A" opacity="0.46" />
+              <ellipse cx="940" cy="720" rx="330" ry="54" fill="#81A254" opacity="0.46" />
+              <ellipse cx="140" cy="804" rx="360" ry="74" fill="#5D7D3D" opacity="0.4" />
+              <ellipse cx="1290" cy="794" rx="380" ry="78" fill="#5A7A3A" opacity="0.42" />
               {/* Subtle dappled shadows beneath the left & right blossom groves */}
-              <ellipse cx="135" cy="642" rx="145" ry="26" fill="url(#tree-ground-shadow)" />
-              <ellipse cx="1285" cy="644" rx="170" ry="28" fill="url(#tree-ground-shadow)" />
-              {/* Painterly speckled meadow pigment washes (buttercup, blush clover, misty bluebell) */}
-              <ellipse cx="345" cy="692" rx="44" ry="12" fill="#F0DB8E" opacity="0.3" />
-              <ellipse cx="675" cy="672" rx="52" ry="13" fill="#F2C8C0" opacity="0.26" />
-              <ellipse cx="835" cy="744" rx="48" ry="13" fill="#BFD5E0" opacity="0.26" />
-              <ellipse cx="1115" cy="696" rx="54" ry="14" fill="#EED78E" opacity="0.28" />
-              <ellipse cx="520" cy="768" rx="56" ry="15" fill="#F1C7BE" opacity="0.24" />
+              <ellipse cx="135" cy="642" rx="152" ry="28" fill="url(#tree-ground-shadow)" />
+              <ellipse cx="1285" cy="644" rx="178" ry="30" fill="url(#tree-ground-shadow)" />
+              {/* Expressive natural meadow pigment washes (buttercup, wild rose, bluebell) */}
+              <ellipse cx="345" cy="692" rx="46" ry="12" fill="#F0D06E" opacity="0.34" />
+              <ellipse cx="675" cy="672" rx="54" ry="13" fill="#F0B5AC" opacity="0.32" />
+              <ellipse cx="835" cy="744" rx="50" ry="13" fill="#9EC2D8" opacity="0.32" />
+              <ellipse cx="1115" cy="696" rx="56" ry="14" fill="#EDCC6C" opacity="0.32" />
+              <ellipse cx="520" cy="768" rx="58" ry="15" fill="#EEB4AA" opacity="0.3" />
             </g>
-            {/* Preserved sunlit foreground walking path with soft earthy edge definition */}
+            {/* Preserved sunlit foreground walking path with richer earthy bank shadow & warm cream sheen */}
             <path
               d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
               fill="none"
-              stroke="#A1AE7C"
-              strokeWidth="62"
+              stroke="#799156"
+              strokeWidth="66"
               strokeLinecap="round"
-              opacity={0.22 + meadowBloom * 0.1}
+              opacity={0.28 + meadowBloom * 0.1}
             />
             <path
               d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
               fill="none"
-              stroke="#F3EBDA"
+              stroke="#F5ECDA"
               strokeWidth="54"
               strokeLinecap="round"
-              opacity={0.54 + meadowBloom * 0.22}
+              opacity={0.62 + meadowBloom * 0.22}
             />
-            <PathsideVegetation opacity={0.94 - canopyArrival * 0.28} />
+            <path
+              d="M-30 733 C220 714, 420 753, 675 743 C895 733, 1020 756, 1175 770"
+              fill="none"
+              stroke="#FFF9EC"
+              strokeWidth="20"
+              strokeLinecap="round"
+              opacity={0.28 + meadowBloom * 0.1}
+            />
+            <PathsideVegetation opacity={0.96 - canopyArrival * 0.26} />
           </g>
 
           {/* LAYER 5: Large Pink Flowering Canopy Tree (appears ONLY when scrolling to Questionnaire) */}
@@ -1321,7 +1347,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
       {/* Lightweight cold-press watercolor cotton paper grain overlay (no costly full-screen blend readback) */}
       <div
-        className="watercolor-paper-grain pointer-events-none absolute inset-0 opacity-[0.075]"
+        className="watercolor-paper-grain pointer-events-none absolute inset-0 opacity-[0.085]"
         aria-hidden="true"
       />
     </div>

@@ -163,16 +163,16 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
           cy={isSeated ? 168.5 : 176.5}
           rx={isSeated ? 43 : isRunning ? 22 : 27}
           ry={isSeated ? 9.5 : 6.8}
-          fill="#5D6949"
-          opacity={isRunning ? 0.16 : 0.22}
+          fill="#455635"
+          opacity={isRunning ? 0.2 : 0.28}
         />
         <ellipse
           cx="70"
           cy={isSeated ? 167.2 : 174.6}
           rx={isSeated ? 31 : isRunning ? 14 : 18}
           ry={isSeated ? 5.2 : 3.6}
-          fill="#434C34"
-          opacity={isRunning ? 0.16 : 0.24}
+          fill="#2F3B23"
+          opacity={isRunning ? 0.19 : 0.28}
         />
 
         {isSeated ? (
@@ -181,7 +181,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
             {/* Folded seated legs & brown shoes clearly visible on the foreground path */}
             <path
               d="M52 142 C40 146, 36 161, 51 166 C66 170, 89 169, 97 161 C104 154, 96 144, 84 142 Z"
-              fill="#6C7D87"
+              fill="#61737E"
               stroke="#3B312B"
               strokeWidth="1.5"
               strokeLinejoin="round"
@@ -192,7 +192,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
               rx="8.5"
               ry="4.8"
               transform="rotate(-12 45 163)"
-              fill="#6B5343"
+              fill="#6E513F"
               stroke="#3B312B"
               strokeWidth="1.4"
             />
@@ -202,7 +202,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
               rx="8.5"
               ry="4.8"
               transform="rotate(10 94 162)"
-              fill="#6B5343"
+              fill="#6E513F"
               stroke="#3B312B"
               strokeWidth="1.4"
             />
@@ -230,30 +230,30 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
               {/* Subtle 2D watercolor tunic shading along lower hem & sunlit upper shoulder */}
               <path
                 d="M46 144 C59 149, 82 149, 95 143 L96 151 C84 157, 57 157, 45 152 Z"
-                fill="#8E9A7A"
-                opacity="0.24"
+                fill="#7D8D6A"
+                opacity="0.3"
               />
               <path
                 d="M56 98 C64 95, 76 95, 83 98"
                 fill="none"
-                stroke="#FFFBF2"
-                strokeWidth="1.8"
+                stroke="#FFFDF7"
+                strokeWidth="2"
                 strokeLinecap="round"
-                opacity="0.52"
+                opacity="0.62"
               />
               <path
                 d="M61 95 C67 101, 74 101, 79 95"
                 fill="none"
-                stroke="#C98D87"
-                strokeWidth="2.3"
+                stroke="#C7817A"
+                strokeWidth="2.4"
                 strokeLinecap="round"
               />
               <path
                 d="M64 108 C62 124, 61 138, 62 150 M77 109 C79 124, 80 138, 79 149"
-                stroke="#8C967A"
-                strokeWidth="1.1"
+                stroke="#7B8A68"
+                strokeWidth="1.15"
                 strokeLinecap="round"
-                opacity="0.55"
+                opacity="0.62"
                 fill="none"
               />
               {/* Left arm gently lifting slightly with each inhale and softening on exhale */}
@@ -303,7 +303,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
               <path
                 d={isRunning ? 'M62 132 Q65 151 58 165' : 'M62 132 L60 166'}
                 fill="none"
-                stroke="#586872"
+                stroke="#4F606B"
                 strokeWidth="7.5"
                 strokeLinecap="round"
               />
@@ -313,14 +313,14 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
                 stroke="#3B312B"
                 strokeWidth="1.3"
                 strokeLinecap="round"
-                opacity="0.35"
+                opacity="0.38"
               />
               <ellipse
                 cx="56"
                 cy="168"
                 rx="7.8"
                 ry="4.2"
-                fill="#5E483A"
+                fill="#614737"
                 stroke="#3B312B"
                 strokeWidth="1.3"
               />
@@ -331,7 +331,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
               <path
                 d={isRunning ? 'M75 132 Q72 150 77 166' : 'M75 132 L76 167'}
                 fill="none"
-                stroke="#6C7D87"
+                stroke="#61737E"
                 strokeWidth="8"
                 strokeLinecap="round"
               />
@@ -340,7 +340,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
                 cy="169"
                 rx="8"
                 ry="4.3"
-                fill="#6B5343"
+                fill="#6E513F"
                 stroke="#3B312B"
                 strokeWidth="1.3"
               />
@@ -377,7 +377,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
                     cx="43.5"
                     cy="129"
                     r="3.4"
-                    fill="#F6E2D1"
+                    fill="#F8E4D2"
                     stroke="#3B312B"
                     strokeWidth="1.2"
                   />
@@ -394,39 +394,39 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
                 {/* Subtle 2D watercolor depth shading along lower tunic edge & warm sunlit shoulder rim */}
                 <path
                   d={`M${48 - tunicFlare * 0.7} 137 C60 141, 80 141, ${92 + tunicFlare * 0.7} 136 L${93 + tunicFlare} 143 C81 148, 60 148, ${47 - tunicFlare} 144 Z`}
-                  fill="#8B9778"
-                  opacity="0.22"
+                  fill="#7D8D6A"
+                  opacity="0.28"
                 />
                 <path
                   d="M58 96.5 C65 93.8, 75 93.8, 81 96.5"
                   fill="none"
-                  stroke="#FFFBF2"
-                  strokeWidth="1.7"
+                  stroke="#FFFDF7"
+                  strokeWidth="1.9"
                   strokeLinecap="round"
-                  opacity="0.52"
+                  opacity="0.62"
                 />
               {/* Soft muted-rose collar tie */}
               <path
                 d="M61 95 C67 101, 74 101, 79 95"
                 fill="none"
-                stroke="#C98D87"
-                strokeWidth="2.4"
+                stroke="#C7817A"
+                strokeWidth="2.45"
                 strokeLinecap="round"
               />
               <path
                 d={`M65 98 L${62 + hairDrift * 0.3} 106 M73 98 L${75 + hairDrift * 0.3} 105`}
-                stroke="#C98D87"
-                strokeWidth="1.8"
+                stroke="#C7817A"
+                strokeWidth="1.85"
                 strokeLinecap="round"
-                opacity="0.85"
+                opacity="0.9"
               />
               {/* Cloth fold lines */}
               <path
                 d="M65 108 C64 121, 63 132, 64 142 M77 109 C78 122, 79 133, 78 141"
-                stroke="#8B9679"
-                strokeWidth="1.05"
+                stroke="#7B8A68"
+                strokeWidth="1.12"
                 strokeLinecap="round"
-                opacity="0.55"
+                opacity="0.62"
                 fill="none"
               />
 
@@ -482,10 +482,10 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
           />
           <rect x="66.5" y="87" width="6" height="9" fill="#F3DCC9" />
 
-          {/* Back hair volume (soft dark sepia bob) */}
+          {/* Back hair volume (preserved dark sepia bob with gentle sunlit-crown gradient) */}
           <path
             d={`M46 66 C45 48, 56 37, 71 37 C86 37, 96 49, 95 68 C94 80, ${91 + hairDrift} 88, ${86 + hairDrift} 90 C80 92, 58 91, ${51 + hairDrift} 89 C46 86, 46 77, 46 66 Z`}
-            fill="#372C27"
+            fill="url(#girl-hair-wash)"
             stroke="#29201C"
             strokeWidth="1.4"
             strokeLinejoin="round"
@@ -497,9 +497,22 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
             cy="68"
             rx={16.5 + cheekPuff * 2.2}
             ry={17.5 + cheekPuff * 0.45}
-            fill="#F7E4D3"
+            fill="#F9E6D5"
             stroke="#3B312B"
             strokeWidth="1.35"
+          />
+          {/* Whisper-soft warm watercolor jaw contour shadow for natural directional volume */}
+          <path
+            d={
+              isSlowBreathing
+                ? 'M58 80.5 C64 84.8, 76 84.8, 82 79.5'
+                : 'M56 80.5 C62 84.8, 74 84.8, 80 79.5'
+            }
+            fill="none"
+            stroke="#E2BEA7"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            opacity="0.34"
           />
 
           {/* Soft overall warm flushed face wash that gradually blooms ONLY during HOLD and fades on EXHALE */}
@@ -730,7 +743,7 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
           {/* Soft dark bob bangs & framing side locks (smooth breeze sway when idle) */}
           <path
             d="M49 62 C52 46, 63 40, 75 41 C85 42, 91 50, 92 64 C88 57, 83 54, 78 55 C74 51, 66 51, 61 55 C56 54, 52 57, 49 62 Z"
-            fill="#372C27"
+            fill="url(#girl-hair-wash)"
           />
           <g className={!isMoving && !reducedMotion ? 'animate-girl-hair-sway' : undefined}>
             <path
@@ -752,18 +765,18 @@ export const StorybookGirl: React.FC<GirlProps> = React.memo(({
           <path
             d="M57 44 C64 39.5, 76 39.5, 84 44"
             fill="none"
-            stroke="#6C5A50"
-            strokeWidth="1.65"
+            stroke="#7B675B"
+            strokeWidth="1.75"
             strokeLinecap="round"
-            opacity="0.52"
+            opacity="0.58"
           />
           <path
             d="M63 42 C60 39, 55 41, 53 44 M76 41 C80 38, 85 40, 88 44"
             fill="none"
-            stroke="#4D3E36"
-            strokeWidth="1.1"
+            stroke="#59473E"
+            strokeWidth="1.15"
             strokeLinecap="round"
-            opacity="0.7"
+            opacity="0.74"
           />
           </g>
         </g>
@@ -869,8 +882,8 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         aria-label="The small fluffy white puppy resting peacefully curled up"
       >
         <g transform={`translate(55, 44) scale(${flipX}, 1) translate(-55, -44)`}>
-          <ellipse cx="56" cy="64.5" rx="35.5" ry="8" fill="#5D6949" opacity="0.22" />
-          <ellipse cx="56" cy="63.6" rx="26" ry="4.4" fill="#434C34" opacity="0.22" />
+          <ellipse cx="56" cy="64.5" rx="35.5" ry="8" fill="#455635" opacity="0.28" />
+          <ellipse cx="56" cy="63.6" rx="26" ry="4.4" fill="#2F3B23" opacity="0.26" />
           <g className={reducedMotion ? undefined : 'animate-sleep-breathe'}>
             <path
               d="M27 56 C25 41, 40 31, 61 32 C79 33, 89 44, 86 56 C83 64, 69 66, 53 66 C37 66, 28 63, 27 56 Z"
@@ -882,14 +895,23 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
             <path
               d="M32 58 C42 63, 68 63, 81 58"
               fill="none"
-              stroke="#D5CBBA"
+              stroke="#CFC5B5"
               strokeWidth="3.2"
               strokeLinecap="round"
-              opacity="0.45"
+              opacity="0.52"
+            />
+            {/* Delicate hand-drawn fluffy fur tuft lines (pure white silhouette preserved) */}
+            <path
+              d="M54 36 C58 35.5, 62 36.2, 66 37.5 M64 46 C67 47.5, 70 47.2, 72 45.5"
+              fill="none"
+              stroke="#D5CCBE"
+              strokeWidth="1.1"
+              strokeLinecap="round"
+              opacity="0.6"
             />
             <path
               d="M78 44 C86 38, 92 46, 86 54 C81 59, 73 57, 72 52"
-              fill="#FAF7F0"
+              fill="#FCFBF7"
               stroke="#4A413A"
               strokeWidth="1.35"
               strokeLinecap="round"
@@ -905,7 +927,7 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
             />
             <path
               d="M44 42 C51 43, 55 51, 50 56 C46 58, 42 54, 43 48"
-              fill="#F3EEE4"
+              fill="#F5F1E9"
               stroke="#4A413A"
               strokeWidth="1.3"
               strokeLinecap="round"
@@ -913,8 +935,8 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
             <path
               d="M47 57 C52 59, 57 57, 60 53"
               fill="none"
-              stroke="#D2958F"
-              strokeWidth="2.5"
+              stroke="#D08982"
+              strokeWidth="2.55"
               strokeLinecap="round"
             />
             <path
@@ -925,7 +947,7 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
               strokeLinecap="round"
             />
             <ellipse cx="26.5" cy="53.5" rx="2.3" ry="1.8" fill="#362C26" />
-            <ellipse cx="32" cy="61.5" rx="6.2" ry="3.4" fill="#FAF7F0" stroke="#4A413A" strokeWidth="1.2" />
+            <ellipse cx="32" cy="61.5" rx="6.2" ry="3.4" fill="#FCFBF7" stroke="#4A413A" strokeWidth="1.2" />
           </g>
         </g>
       </svg>
@@ -941,12 +963,12 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         aria-label="The small fluffy white puppy sitting attentively beside the girl"
       >
         <g transform={`translate(55, 48) scale(${flipX}, 1) translate(-55, -48)`}>
-          <ellipse cx="56" cy="80" rx="27.5" ry="6.2" fill="#5D6949" opacity="0.24" />
-          <ellipse cx="56" cy="78.8" rx="19" ry="3.4" fill="#434C34" opacity="0.24" />
+          <ellipse cx="56" cy="80" rx="27.5" ry="6.2" fill="#455635" opacity="0.29" />
+          <ellipse cx="56" cy="78.8" rx="19" ry="3.4" fill="#2F3B23" opacity="0.28" />
           <g className={reducedMotion ? undefined : 'animate-tail-wag'}>
             <path
               d="M72 64 C83 60, 91 52, 88 45 C84 42, 77 49, 73 57"
-              fill="#FAF7F0"
+              fill="#FCFBF7"
               stroke="#4A413A"
               strokeWidth="1.4"
               strokeLinecap="round"
@@ -960,31 +982,39 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
               strokeWidth="1.45"
               strokeLinejoin="round"
             />
-            {/* Soft warm underside shading + sunlit back highlight for gentle 2D fur volume */}
+            {/* Soft warm underside shading + sunlit back highlight + subtle chest fur wisps */}
             <path
               d="M47 72 C55 75.5, 67 75, 72 69"
               fill="none"
-              stroke="#D8CEBE"
+              stroke="#CFC5B5"
               strokeWidth="3.2"
               strokeLinecap="round"
-              opacity="0.5"
+              opacity="0.54"
             />
             <path
               d="M48 39 C55 38, 64 42, 70 50"
               fill="none"
               stroke="#FFFFFF"
-              strokeWidth="2.1"
+              strokeWidth="2.3"
               strokeLinecap="round"
-              opacity="0.65"
+              opacity="0.78"
             />
-            <path d="M46 58 L44 76" stroke="#FAF7F0" strokeWidth="7" strokeLinecap="round" />
+            <path
+              d="M44 53 C46 55.5, 49 55.8, 52 54.5 M58 58 C61 60, 64 59.5, 66 57.5"
+              fill="none"
+              stroke="#D5CCBE"
+              strokeWidth="1.05"
+              strokeLinecap="round"
+              opacity="0.62"
+            />
+            <path d="M46 58 L44 76" stroke="#FCFBF7" strokeWidth="7" strokeLinecap="round" />
             <path d="M46 58 L44 76" stroke="#4A413A" strokeWidth="1.25" strokeLinecap="round" opacity="0.55" />
             <ellipse cx="42" cy="77" rx="5" ry="2.8" fill="#FFFFFF" stroke="#4A413A" strokeWidth="1.2" />
             <path
               d="M39 45 C45 49, 52 49, 57 44"
               fill="none"
-              stroke="#D2958F"
-              strokeWidth="2.8"
+              stroke="#D08982"
+              strokeWidth="2.85"
               strokeLinecap="round"
             />
             <g transform="rotate(-12 45 36)">
@@ -1059,16 +1089,16 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         cy="79.5"
         rx={pose === 'jumping' ? 19 : 27.5}
         ry={pose === 'jumping' ? 4 : 5.8}
-        fill="#5D6949"
-        opacity={pose === 'jumping' ? 0.13 : 0.22}
+        fill="#455635"
+        opacity={pose === 'jumping' ? 0.16 : 0.28}
       />
       <ellipse
         cx="55"
         cy="78.2"
         rx={pose === 'jumping' ? 12 : 19}
         ry={pose === 'jumping' ? 2.4 : 3.2}
-        fill="#434C34"
-        opacity={pose === 'jumping' ? 0.1 : 0.22}
+        fill="#2F3B23"
+        opacity={pose === 'jumping' ? 0.13 : 0.26}
       />
 
       <g
@@ -1077,7 +1107,7 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         <g className={reducedMotion ? undefined : 'animate-tail-wag'}>
           <path
             d="M78 48 C87 40, 93 34, 90 27 C86 24, 80 30, 77 39"
-            fill="#FAF7F0"
+            fill="#FCFBF7"
             stroke="#4A413A"
             strokeWidth="1.4"
             strokeLinecap="round"
@@ -1088,12 +1118,12 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         <g transform={`rotate(${pose === 'jumping' ? 24 : -stride} 71 60)`}>
           <path d="M71 58 L73 74" stroke="#E5DEC9" strokeWidth="7" strokeLinecap="round" />
           <path d="M71 58 L73 74" stroke="#4A413A" strokeWidth="1.35" strokeLinecap="round" />
-          <ellipse cx="71" cy="75.5" rx="4.5" ry="2.6" fill="#FAF7F0" stroke="#4A413A" strokeWidth="1.2" />
+          <ellipse cx="71" cy="75.5" rx="4.5" ry="2.6" fill="#FCFBF7" stroke="#4A413A" strokeWidth="1.2" />
         </g>
         <g transform={`rotate(${pose === 'jumping' ? -24 : stride} 45 60)`}>
           <path d="M45 58 L43 74" stroke="#E5DEC9" strokeWidth="7" strokeLinecap="round" />
           <path d="M45 58 L43 74" stroke="#4A413A" strokeWidth="1.35" strokeLinecap="round" />
-          <ellipse cx="41.5" cy="75.5" rx="4.5" ry="2.6" fill="#FAF7F0" stroke="#4A413A" strokeWidth="1.2" />
+          <ellipse cx="41.5" cy="75.5" rx="4.5" ry="2.6" fill="#FCFBF7" stroke="#4A413A" strokeWidth="1.2" />
         </g>
 
         <g className={!isMoving && pose !== 'jumping' && !reducedMotion ? 'animate-idle-breathe' : undefined}>
@@ -1104,32 +1134,40 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
             strokeWidth="1.45"
             strokeLinejoin="round"
           />
-          {/* Subtle belly shading & warm sunlit top fur rim */}
+          {/* Subtle belly shading, sunlit pure-white top fur rim & whisper-fine fluff lines */}
           <path
             d="M42 60 C51 62.8, 66 62.5, 75 58.5"
             fill="none"
-            stroke="#D6CCBC"
-            strokeWidth="2.9"
+            stroke="#CFC5B5"
+            strokeWidth="3"
             strokeLinecap="round"
-            opacity="0.48"
+            opacity="0.54"
           />
           <path
             d="M45 38 C54 36.6, 65 37.2, 74 41"
             fill="none"
             stroke="#FFFFFF"
-            strokeWidth="2"
+            strokeWidth="2.2"
             strokeLinecap="round"
-            opacity="0.65"
+            opacity="0.78"
+          />
+          <path
+            d="M52 46 C55 47.6, 58 47.2, 60 45.5 M65 51 C68 52.4, 71 51.8, 73 50"
+            fill="none"
+            stroke="#D5CCBE"
+            strokeWidth="1.05"
+            strokeLinecap="round"
+            opacity="0.62"
           />
         </g>
 
         <g transform={`rotate(${pose === 'jumping' ? 20 : stride} 65 60)`}>
-          <path d="M65 57 L66 75" stroke="#FAF7F0" strokeWidth="7.2" strokeLinecap="round" />
+          <path d="M65 57 L66 75" stroke="#FCFBF7" strokeWidth="7.2" strokeLinecap="round" />
           <path d="M65 57 L66 75" stroke="#4A413A" strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
           <ellipse cx="64.5" cy="76.5" rx="4.5" ry="2.6" fill="#FFFFFF" stroke="#4A413A" strokeWidth="1.25" />
         </g>
         <g transform={`rotate(${pose === 'jumping' ? -22 : -stride} 40 60)`}>
-          <path d="M40 57 L38 75" stroke="#FAF7F0" strokeWidth="7.2" strokeLinecap="round" />
+          <path d="M40 57 L38 75" stroke="#FCFBF7" strokeWidth="7.2" strokeLinecap="round" />
           <path d="M40 57 L38 75" stroke="#4A413A" strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
           <ellipse cx="36.5" cy="76.5" rx="4.5" ry="2.6" fill="#FFFFFF" stroke="#4A413A" strokeWidth="1.25" />
         </g>
@@ -1137,8 +1175,8 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
         <path
           d="M35 46 C41 51, 47 51, 52 46"
           fill="none"
-          stroke="#D2958F"
-          strokeWidth="2.8"
+          stroke="#D08982"
+          strokeWidth="2.85"
           strokeLinecap="round"
         />
 
@@ -1147,7 +1185,7 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
             <path
               className={!isMoving && !reducedMotion ? 'animate-ear-perk' : undefined}
               d="M32 25 C28 17, 21 20, 23 29"
-              fill="#F2ECE2"
+              fill="#F4EFE6"
               stroke="#4A413A"
               strokeWidth="1.35"
               strokeLinecap="round"
@@ -1159,14 +1197,23 @@ export const StorybookPuppy: React.FC<PuppyProps> = React.memo(({
               strokeWidth="1.45"
               strokeLinejoin="round"
             />
+            {/* Soft warm-paper lower cheek shadow preserving pure fluffy white head */}
+            <path
+              d="M28 45.5 C34 48.2, 41 47.6, 45 44"
+              fill="none"
+              stroke="#D8CFC1"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              opacity="0.48"
+            />
             <path
               d="M41 26 C48 25, 53 33, 49 41 C46 44, 41 40, 41 34"
-              fill="#F5F0E6"
+              fill="#F6F2EA"
               stroke="#4A413A"
               strokeWidth="1.35"
               strokeLinecap="round"
             />
-            <ellipse cx="33" cy="40.5" rx="3" ry="1.9" fill="#E7A7A1" opacity="0.4" />
+            <ellipse cx="33" cy="40.5" rx="3" ry="1.9" fill="#E69B95" opacity="0.44" />
             {isBlinking ? (
               <path
                 d="M27.8 34.6 Q30 36.4 32.2 34.6"

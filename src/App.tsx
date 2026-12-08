@@ -356,53 +356,35 @@ export default function App() {
         <section
           ref={heroSectionRef}
           id="scene-opening"
-          aria-label="Enter the MindScope world"
+          aria-label="Enter Khushi's MindScope world"
           onClick={() => {
             if (introPhase < 3) setIntroPhase(3);
           }}
-          className="relative flex min-h-screen flex-col justify-start px-5 pt-24 pb-28 sm:px-10 sm:pt-28 lg:px-16 lg:pt-[12vh]"
+          className="relative flex min-h-screen flex-col justify-start px-4 pt-20 pb-20 sm:px-8 sm:pt-24 sm:pb-24 lg:px-14 lg:pt-[11vh]"
         >
-          <div className="mx-auto grid w-full max-w-6xl items-start lg:grid-cols-12">
+          <div className="mx-auto w-full max-w-6xl">
             <div
-              className="pointer-events-auto relative min-w-0 w-full max-w-[430px] transition-all duration-1000 lg:col-span-5 lg:max-w-[475px]"
+              className="pointer-events-auto relative min-w-0 w-full max-w-[360px] transition-all duration-1000 sm:max-w-[435px] lg:max-w-[465px]"
               style={{
                 opacity: introPhase >= 3 ? 1 : 0,
                 transform: introPhase >= 3 ? 'translate3d(0, 0, 0)' : 'translate3d(0, 14px, 0)',
               }}
             >
-              {/* Feather-soft invisible-edge sky mist for crisp readability without any opaque box */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-x-10 -inset-y-8 -z-10"
-                style={{
-                  background:
-                    'radial-gradient(ellipse 72% 68% at 40% 42%, rgba(248, 245, 238, 0.84) 0%, rgba(248, 245, 238, 0.46) 54%, rgba(248, 245, 238, 0) 84%)',
-                }}
-              />
-
-              <div className="p-1 sm:p-0">
-                <h1
-                  className="font-editorial text-[clamp(2rem,3.8vw,3.35rem)] font-normal leading-[1.13] tracking-[-0.015em] text-[#241d19]"
-                  style={{ textShadow: '0 1px 14px rgba(248, 245, 238, 0.9)' }}
-                >
-                  A little space to understand your mind. 🌿
+              {/* Soft translucent cream introduction panel blending gently into the watercolor sky */}
+              <div className="storybook-intro-panel px-5 py-4.5 sm:px-6 sm:py-5.5">
+                <h1 className="font-editorial text-[clamp(1.75rem,3.4vw,2.75rem)] font-normal leading-[1.13] tracking-[-0.015em] text-[#241d19]">
+                  Hi, I&apos;m Khushi! 🌼
                 </h1>
 
-                <p
-                  className="mt-2.5 text-sm font-semibold tracking-[0.04em] text-[#5c6d47] sm:mt-3 sm:text-[15px]"
-                  style={{ textShadow: '0 1px 10px rgba(248, 245, 238, 0.92)' }}
-                >
-                  Check in. Breathe. Reflect.
+                <p className="mt-2.5 text-[14.5px] leading-[1.65] text-[#3a312a] sm:mt-3 sm:text-[16px]">
+                  My puppy and I love little adventures. Sometimes we pause, take a breath, and talk about how we&apos;re feeling.
                 </p>
 
-                <p
-                  className="mt-3 max-w-md text-[14.5px] leading-relaxed text-[#382f28] sm:mt-3.5 sm:text-[16.5px]"
-                  style={{ textShadow: '0 1px 12px rgba(248, 245, 238, 0.92)' }}
-                >
-                  MindScope helps you understand your mood, check your stress, and find a moment of calm through gentle mental wellness activities.
+                <p className="font-editorial mt-2.5 text-[16.5px] font-medium text-[#4d5f39] sm:mt-3 sm:text-[18px]">
+                  Want to join us?
                 </p>
 
-                <div className="mt-6 flex flex-wrap items-center gap-3.5 sm:gap-4">
+                <div className="mt-4 flex flex-wrap items-center gap-3.5 sm:mt-5">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -420,22 +402,25 @@ export default function App() {
                     <span>Breathe</span>
                   </button>
                 </div>
-
-                {/* Compact in-hero slow breathing control card */}
-                <HeroBreathingPanel
-                  breathing={slowBreathing}
-                  reducedMotion={reducedMotion}
-                />
               </div>
+
+              {/* Compact in-hero slow breathing control card */}
+              <HeroBreathingPanel
+                breathing={slowBreathing}
+                reducedMotion={reducedMotion}
+              />
             </div>
           </div>
 
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center transition-opacity duration-1000"
-            style={{ opacity: introPhase >= 3 && scrollProgress < 0.08 ? 0.85 : 0 }}
+            className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4 transition-opacity duration-1000 sm:bottom-7"
+            style={{ opacity: introPhase >= 3 && scrollProgress < 0.08 ? 0.88 : 0 }}
           >
-            <div className="flex flex-col items-center gap-1 text-xs font-medium text-[#4a3e35]">
-              <span>Scroll down to check in with yourself</span>
+            <div
+              className="flex flex-col items-center gap-1 text-center text-xs font-medium text-[#4a3e35]"
+              style={{ textShadow: '0 1px 10px rgba(248, 245, 238, 0.85)' }}
+            >
+              <span>Scroll down and join our little adventure</span>
               <ChevronDown className="h-4 w-4 animate-gentle-float" aria-hidden="true" />
             </div>
           </div>
