@@ -18,16 +18,16 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
   return (
     <div
       role="alert"
-      className="storybook-card storybook-card-rose storybook-card-a mt-6 p-5 text-left sm:p-6"
+      className="storybook-card storybook-card-rose storybook-card-a mt-5 p-4 text-left sm:mt-6 sm:p-6"
     >
       <SketchFrame variant="card-rose" />
 
-      <div className="relative z-10 flex items-start gap-3">
+      <div className="relative z-10 flex items-start gap-2.5 sm:gap-3">
         <HeartHandshake
           className="mt-0.5 h-5 w-5 shrink-0 text-[#9c5b57]"
           aria-hidden="true"
         />
-        <div className="space-y-3">
+        <div className="min-w-0 flex-1 space-y-3">
           <h3 className="font-editorial text-lg font-medium text-[#332b25]">
             {isImmediate
               ? 'You do not have to carry this alone — support is available right now'
@@ -47,7 +47,13 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                 <span>US &amp; Canada</span>
               </div>
               <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call or text <span className="tabular-nums font-semibold">988</span>
+                Call or text{' '}
+                <a
+                  href="tel:988"
+                  className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
+                >
+                  988
+                </a>
               </p>
               <p className="mt-0.5 text-xs text-[#66594f]">
                 Suicide &amp; Crisis Lifeline · Free, confidential, 24/7. Or text HOME to 741741.
@@ -60,8 +66,20 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                 <span>United Kingdom</span>
               </div>
               <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call <span className="tabular-nums font-semibold">111</span> or{' '}
-                <span className="tabular-nums font-semibold">116 123</span>
+                Call{' '}
+                <a
+                  href="tel:111"
+                  className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
+                >
+                  111
+                </a>{' '}
+                or{' '}
+                <a
+                  href="tel:116123"
+                  className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
+                >
+                  116 123
+                </a>
               </p>
               <p className="mt-0.5 text-xs text-[#66594f]">
                 NHS Mental Health (111) or Samaritans (116 123) · Free, 24/7.
@@ -74,8 +92,20 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                 <span>India</span>
               </div>
               <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call <span className="tabular-nums font-semibold">14416</span> or{' '}
-                <span className="tabular-nums font-semibold">1800-599-0019</span>
+                Call{' '}
+                <a
+                  href="tel:14416"
+                  className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
+                >
+                  14416
+                </a>{' '}
+                or{' '}
+                <a
+                  href="tel:18005990019"
+                  className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
+                >
+                  1800-599-0019
+                </a>
               </p>
               <p className="mt-0.5 text-xs text-[#66594f]">
                 Tele-MANAS (14416) &amp; Kiran Mental Health Helpline · Free, 24/7.

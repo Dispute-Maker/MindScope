@@ -131,7 +131,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
         <div
           aria-hidden="true"
           onClick={chat.closeChat}
-          className="fixed inset-0 z-[55] bg-[#302E26]/28 backdrop-blur-[2px] sm:hidden"
+          className="fixed inset-0 z-[55] bg-[#302E26]/36 sm:hidden"
         />
 
         <section
@@ -142,6 +142,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
           style={{
             backgroundImage:
               'var(--sketch-paper-grain), linear-gradient(180deg, #FFFCF5 0%, #F3F0E6 100%)',
+            backgroundSize: '96px 96px, auto',
             animation: reducedMotion
               ? undefined
               : 'chatWindowEnter 240ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -150,7 +151,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
           <SketchFrame variant="folio" strokeColor="rgba(104, 121, 79, 0.34)" />
 
           {/* Header */}
-          <header className="relative z-10 shrink-0 bg-[#E9EEDC]/78 px-4 pt-3.5 pb-3 backdrop-blur-xs">
+          <header className="relative z-10 shrink-0 bg-[#E9EEDC]/94 px-4 pt-3.5 pb-3 sm:bg-[#E9EEDC]/78 sm:backdrop-blur-xs">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 {/* Small framed portrait using the existing StorybookGirl illustration */}
@@ -180,7 +181,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                     onClick={handleNewConversation}
                     aria-label="Start a new conversation"
                     title="New conversation"
-                    className="btn-storybook btn-storybook-ghost btn-shape-c h-8 w-8 text-[#5c5749]"
+                    className="btn-storybook btn-storybook-ghost btn-shape-c h-9 w-9 text-[#5c5749] sm:h-8 sm:w-8"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -201,7 +202,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                   onClick={chat.closeChat}
                   aria-label="Close chat"
                   title="Close"
-                  className="btn-storybook btn-storybook-ghost btn-shape-b h-8 w-8 text-[#5c5749]"
+                  className="btn-storybook btn-storybook-ghost btn-shape-b h-9 w-9 text-[#5c5749] sm:h-8 sm:w-8"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -227,7 +228,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[84%] px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${
+                    className={`max-w-[88%] px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap break-words sm:max-w-[84%] sm:text-[13.5px] ${
                       isUser
                         ? 'rounded-[16px_11px_5px_16px/13px_14px_6px_15px] border border-[#52623d]/45 bg-[#68794F] text-[#FFFCF5] shadow-[1.5px_2px_0_rgba(74,90,54,0.18)]'
                         : 'rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#FFFCF5] text-[#302E26] shadow-[1.5px_2px_0_rgba(74,60,48,0.08)]'
@@ -306,7 +307,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Share what's on your mind..."
-                className="storybook-input max-h-[108px] min-h-[42px] flex-1 resize-none px-3.5 py-2.5 text-[13.5px] leading-snug text-[#302E26] placeholder:text-[#867d72]"
+                className="storybook-input max-h-[108px] min-h-[42px] flex-1 resize-none px-3.5 py-2 text-[16px] leading-snug text-[#302E26] placeholder:text-[#867d72] sm:py-2.5 sm:text-[13.5px]"
               />
 
               <button

@@ -33,15 +33,20 @@ interface SlowBreathingStageSnapshot {
   secondsLeft: number;
 }
 
+export type ScrollThoughtZone = 'top' | 'mid' | 'tree' | 'settled' | 'bottom';
+
 interface StorybookWorldStageProps {
-  scrollProgress: number; // 0.0 (Hero) -> 1.0 (Questionnaire)
   scrollProgressRef: React.MutableRefObject<number>;
+  scrollSubscriberRef: React.MutableRefObject<((p: number) => void) | null>;
+  scrollZone: ScrollThoughtZone;
   leadButterflyRef: React.MutableRefObject<LeadButterflyState>;
   introPhase: number;
   slowBreathing: SlowBreathingStageSnapshot;
   onBreathingSpotReached: () => void;
   onOpenChat: () => void;
   isChatOpen: boolean;
+  isMobile: boolean;
+  isBackgroundSuspended: boolean;
   reducedMotion: boolean;
 }
 
@@ -97,54 +102,152 @@ const SUNLIT_MOTES = [
   { left: '86%', top: '52%', size: 4, delay: 3.1, dur: 9.8, mobileHide: true },
 ] as const;
 
+const SKY_GRADIENTS = [
+  'radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, #A3CBE0 0%, #E1ECE9 49%, #FBEED8 100%)',
+  'radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, #BCC6DD 0%, #F3E2D8 49%, #FBEED8 100%)',
+  'radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, #C5B8D8 0%, #F3D7CC 49%, #FCE5CE 100%)',
+] as const;
+
 interface PanoramicBackdropProps {
-  scrollProgress: number;
+  scrollProgressRef: React.MutableRefObject<number>;
+  scrollSubscriberRef: React.MutableRefObject<((p: number) => void) | null>;
   breatheGlow: number;
+  isMobile: boolean;
   reducedMotion: boolean;
 }
 
 /**
  * Memoized hand-painted panoramic countryside background.
- * Completely isolated from per-frame character walk/blink/pose updates, and uses
- * GPU-friendly layered watercolor gradients without expensive full-viewport SVG filters
- * so foreground character animations stay silky smooth at 60 FPS.
+ * Scroll parallax & canopy arrival are applied directly to SVG <g> DOM nodes via refs,
+ * eliminating 100% of scroll-triggered React re-renders across the entire landscape!
  */
 const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
-  ({ scrollProgress, breatheGlow, reducedMotion }) => {
-    const p = scrollProgress;
-    const scrollCanopy = smoothstep(0.2, 0.78, p);
-    const canopyArrival = scrollCanopy;
-    const villageFade = 1 - smoothstep(0.18, 0.66, p) * 0.85;
-    const meadowBloom = smoothstep(0.16, 0.62, p);
-    const eveningWarmth = smoothstep(0.45, 0.96, p);
+  ({ scrollProgressRef, scrollSubscriberRef, breatheGlow, isMobile, reducedMotion }) => {
+    const skyDivRef = useRef<HTMLDivElement | null>(null);
+    const sunCircleRef = useRef<SVGCircleElement | null>(null);
+    const mountainsRef = useRef<SVGGElement | null>(null);
+    const hillsRef = useRef<SVGGElement | null>(null);
+    const villageGroupRef = useRef<SVGGElement | null>(null);
+    const treesRef = useRef<SVGGElement | null>(null);
+    const meadowRef = useRef<SVGGElement | null>(null);
+    const canopyGroupRef = useRef<SVGGElement | null>(null);
+    const foregroundFlowersRef = useRef<SVGGElement | null>(null);
+    const bloomFlowersRef = useRef<SVGGElement | null>(null);
+    const lastSkyTierRef = useRef<number>(0);
+    const breatheGlowRef = useRef(breatheGlow);
+    breatheGlowRef.current = breatheGlow;
 
-    const mountainShiftX = -p * 42;
-    const hillShiftX = -p * 110;
-    const foregroundShiftX = -p * 165;
+    const applyScrollVisuals = useCallback((rawP: number) => {
+      const p = clamp01(rawP);
+      const scrollCanopy = smoothstep(0.2, 0.78, p);
+      const villageFade = 1 - smoothstep(0.18, 0.66, p) * 0.85;
+      const meadowBloom = smoothstep(0.16, 0.62, p);
+      const eveningWarmth = smoothstep(0.45, 0.96, p);
 
-    const skyTopColor =
-      eveningWarmth > 0.25
-        ? '#C5B8D8'
-        : meadowBloom > 0.35
-          ? '#BCC6DD'
-          : '#A3CBE0';
-    const skyMidColor =
-      eveningWarmth > 0.25
-        ? '#F3D7CC'
-        : meadowBloom > 0.35
-          ? '#F3E2D8'
-          : '#E1ECE9';
-    const skyHorizonColor =
-      eveningWarmth > 0.25 ? '#FCE5CE' : '#FBEED8';
+      const mountainShiftX = -p * 42;
+      const hillShiftX = -p * 110;
+      const foregroundShiftX = -p * 165;
+
+      const skyTier = eveningWarmth > 0.25 ? 2 : meadowBloom > 0.35 ? 1 : 0;
+      if (skyDivRef.current && skyTier !== lastSkyTierRef.current) {
+        lastSkyTierRef.current = skyTier;
+        skyDivRef.current.style.background = SKY_GRADIENTS[skyTier];
+      }
+
+      if (sunCircleRef.current) {
+        const glow = breatheGlowRef.current;
+        sunCircleRef.current.setAttribute('cx', lerp(290, 920, scrollCanopy).toFixed(1));
+        sunCircleRef.current.setAttribute('cy', lerp(175, 225, scrollCanopy).toFixed(1));
+        sunCircleRef.current.setAttribute(
+          'r',
+          (lerp(280, 355, scrollCanopy) + glow * 36).toFixed(1)
+        );
+      }
+
+      if (mountainsRef.current) {
+        mountainsRef.current.setAttribute(
+          'transform',
+          `translate(${mountainShiftX.toFixed(1)}, 0)`
+        );
+        mountainsRef.current.setAttribute('opacity', (1 - scrollCanopy * 0.28).toFixed(3));
+      }
+
+      if (hillsRef.current) {
+        hillsRef.current.setAttribute(
+          'transform',
+          `translate(${(hillShiftX * 0.55).toFixed(1)}, 0)`
+        );
+      }
+
+      if (villageGroupRef.current) {
+        villageGroupRef.current.setAttribute('opacity', (villageFade * 0.96).toFixed(3));
+      }
+
+      if (treesRef.current) {
+        treesRef.current.setAttribute(
+          'transform',
+          `translate(${(hillShiftX * 0.72).toFixed(1)}, 0)`
+        );
+        treesRef.current.setAttribute('opacity', (1 - scrollCanopy * 0.25).toFixed(3));
+      }
+
+      if (meadowRef.current) {
+        meadowRef.current.setAttribute(
+          'transform',
+          `translate(${(foregroundShiftX * 0.25).toFixed(1)}, 0)`
+        );
+      }
+
+      if (canopyGroupRef.current) {
+        canopyGroupRef.current.setAttribute('opacity', scrollCanopy.toFixed(3));
+      }
+
+      if (foregroundFlowersRef.current) {
+        foregroundFlowersRef.current.setAttribute(
+          'transform',
+          `translate(${(foregroundShiftX * 0.16).toFixed(1)}, 0)`
+        );
+      }
+
+      if (bloomFlowersRef.current) {
+        bloomFlowersRef.current.setAttribute(
+          'transform',
+          `translate(${(foregroundShiftX * 0.08 + 26).toFixed(1)}, 16)`
+        );
+        bloomFlowersRef.current.setAttribute('opacity', (meadowBloom * 0.72).toFixed(3));
+      }
+    }, []);
+
+    useEffect(() => {
+      scrollSubscriberRef.current = applyScrollVisuals;
+      applyScrollVisuals(scrollProgressRef.current);
+      return () => {
+        if (scrollSubscriberRef.current === applyScrollVisuals) {
+          scrollSubscriberRef.current = null;
+        }
+      };
+    }, [applyScrollVisuals, scrollSubscriberRef, scrollProgressRef]);
+
+    useEffect(() => {
+      if (sunCircleRef.current) {
+        const scrollCanopy = smoothstep(0.2, 0.78, scrollProgressRef.current);
+        sunCircleRef.current.setAttribute(
+          'r',
+          (lerp(280, 355, scrollCanopy) + breatheGlow * 36).toFixed(1)
+        );
+        sunCircleRef.current.setAttribute('opacity', (0.78 + breatheGlow * 0.14).toFixed(3));
+      }
+    }, [breatheGlow, scrollProgressRef]);
+
+    const animateDesktopDetails = !isMobile && !reducedMotion;
 
     return (
       <>
         {/* Living atmospheric watercolor sky wash with subtle warm upper-left morning sunlight */}
         <div
+          ref={skyDivRef}
           className="absolute inset-0 transition-colors duration-700"
-          style={{
-            background: `radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, ${skyTopColor} 0%, ${skyMidColor} 49%, ${skyHorizonColor} 100%)`,
-          }}
+          style={{ background: SKY_GRADIENTS[0] }}
         />
 
         {/* Main panoramic storybook canvas — preserves the exact Hero countryside artwork */}
@@ -158,41 +261,43 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
 
           {/* Soft morning / sanctuary sunlight with gentle ambient shimmer */}
           <circle
+            ref={sunCircleRef}
             className={reducedMotion ? undefined : 'animate-ambient-sunlight'}
-            cx={lerp(290, 920, canopyArrival)}
-            cy={lerp(175, 225, canopyArrival)}
-            r={lerp(280, 355, canopyArrival) + breatheGlow * 36}
+            cx="290"
+            cy="175"
+            r={280 + breatheGlow * 36}
             fill="url(#sunlight-glow)"
             opacity={0.78 + breatheGlow * 0.14}
           />
 
           {/* Slowly drifting soft watercolor sky clouds */}
-          <WatercolorClouds reducedMotion={reducedMotion} />
+          <WatercolorClouds reducedMotion={reducedMotion} compact={isMobile} />
 
           {/* Delicate floating painted petals in the sky */}
           <g opacity={0.82}>
-            {SKY_PETALS.map((dot, idx) => (
-              <circle
-                key={idx}
-                cx={dot.x}
-                cy={dot.y + (reducedMotion ? 0 : Math.sin(p * 10 + dot.d) * 12)}
-                r={dot.r}
-                fill={dot.c}
-                opacity={0.75}
-              />
-            ))}
+            {(isMobile ? SKY_PETALS.filter((_, idx) => idx % 2 === 0) : SKY_PETALS).map(
+              (dot, idx) => (
+                <circle
+                  key={idx}
+                  cx={dot.x}
+                  cy={dot.y}
+                  r={dot.r}
+                  fill={dot.c}
+                  opacity={0.75}
+                />
+              )
+            )}
           </g>
 
           {/* Occasional distant storybook birds gliding across the far hills */}
-          <DistantSkyBirds reducedMotion={reducedMotion} />
+          <DistantSkyBirds reducedMotion={reducedMotion} compact={isMobile} />
 
           {/* LAYER 1: Distant misty pale-blue mountain ridge with sunlit crest & valley mist */}
-          <g transform={`translate(${mountainShiftX}, 0)`} opacity={1 - canopyArrival * 0.28}>
+          <g ref={mountainsRef} transform="translate(0, 0)" opacity={1}>
             <path
               d="M-120 435 C120 400, 310 328, 520 278 C640 248, 760 226, 865 245 C1015 272, 1180 356, 1580 380 L1580 540 L-120 540 Z"
               fill="url(#distant-mountain-wash)"
             />
-            {/* Subtle sunlit atmospheric crest rim along the far ridge */}
             <path
               d="M210 364 C350 320, 490 282, 650 248 C745 229, 825 236, 910 256"
               fill="none"
@@ -205,17 +310,15 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               d="M840 375 C1040 318, 1245 278, 1590 315 L1590 540 L840 540 Z"
               fill="url(#distant-ridge-right)"
             />
-            {/* Soft warm valley mist separating distant mountains from midground hills */}
             <rect x="-120" y="335" width="1740" height="120" fill="url(#valley-mist-wash)" />
           </g>
 
           {/* LAYER 2: Rolling countryside hills + quaint hillside village cottages */}
-          <g transform={`translate(${hillShiftX * 0.55}, 0)`}>
+          <g ref={hillsRef} transform="translate(0, 0)">
             <path
               d="M-160 470 C140 398, 390 368, 665 362 C920 356, 1150 408, 1620 448 L1620 720 L-160 720 Z"
               fill="url(#mid-hill-wash)"
             />
-            {/* Gentle sunlit upper-hill rim separating midground pasture from valley mist */}
             <path
               d="M-140 468 C145 397, 392 368, 665 362 C915 357, 1145 408, 1595 446"
               fill="none"
@@ -224,14 +327,12 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               strokeLinecap="round"
               opacity="0.46"
             />
-            {/* Watercolor sunlit hill crests & deeper mossy valley hollows for clear mid-ground relief */}
             <g>
               <ellipse cx="470" cy="435" rx="285" ry="62" fill="url(#hill-sun-patch)" />
               <ellipse cx="965" cy="462" rx="270" ry="56" fill="url(#hill-sun-patch)" opacity="0.78" />
               <ellipse cx="185" cy="510" rx="250" ry="66" fill="url(#hill-shadow-patch)" />
               <ellipse cx="765" cy="505" rx="280" ry="62" fill="url(#hill-shadow-patch)" opacity="0.82" />
               <ellipse cx="1290" cy="518" rx="260" ry="68" fill="url(#hill-shadow-patch)" opacity="0.88" />
-              {/* Delicate painted countryside pasture contour bands */}
               <path
                 d="M-40 492 C200 452, 390 442, 560 462"
                 fill="none"
@@ -250,24 +351,26 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               />
             </g>
 
-            <HillsideVillage opacity={villageFade * 0.96} />
+            <g ref={villageGroupRef} opacity={0.96}>
+              <HillsideVillage opacity={1} animateSmoke={animateDesktopDetails} />
+            </g>
 
-            {/* Winding pale stone countryside path (exact coordinates, richer grounded shading) */}
+            {/* Winding pale stone countryside path */}
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
               fill="none"
               stroke="#6F8650"
-              strokeWidth={lerp(33, 48, scrollCanopy)}
+              strokeWidth="36"
               strokeLinecap="round"
-              opacity={0.4 * (1 - scrollCanopy * 0.35)}
+              opacity="0.38"
             />
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
               fill="none"
               stroke="url(#stone-path-wash)"
-              strokeWidth={lerp(24, 38, scrollCanopy)}
+              strokeWidth="26"
               strokeLinecap="round"
-              opacity={0.9 * (1 - scrollCanopy * 0.35)}
+              opacity="0.88"
             />
             <path
               d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645"
@@ -275,28 +378,27 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               stroke="#91836E"
               strokeWidth="1.35"
               strokeDasharray="6 9"
-              opacity={0.44 * villageFade}
+              opacity="0.42"
             />
           </g>
 
-          {/* LAYER 3: Midground row of soft pink blossom trees with staggered gentle breeze sway */}
-          <g transform={`translate(${hillShiftX * 0.72}, 0)`} opacity={1 - canopyArrival * 0.25}>
-            <BlossomTree x={85} y={625} scale={1.55} opacity={0.94} swayDelay={0.2} swayVariant="a" />
-            <BlossomTree x={215} y={592} scale={1.15} flip opacity={0.88} swayDelay={1.6} swayVariant="b" />
-            <BlossomTree x={335} y={580} scale={0.88} opacity={0.78} swayDelay={3.1} swayVariant="a" />
-            <BlossomTree x={455} y={575} scale={0.72} flip opacity={0.68} swayDelay={0.9} swayVariant="b" />
-            <BlossomTree x={965} y={585} scale={0.84} opacity={0.8} swayDelay={2.4} swayVariant="a" />
-            <BlossomTree x={1115} y={602} scale={1.12} flip opacity={0.9} swayDelay={0.6} swayVariant="b" />
-            <BlossomTree x={1355} y={625} scale={1.58} opacity={0.96} swayDelay={2.0} swayVariant="a" />
+          {/* LAYER 3: Midground row of soft pink blossom trees (foreground framing trees sway on all viewports) */}
+          <g ref={treesRef} transform="translate(0, 0)" opacity={1}>
+            <BlossomTree x={85} y={625} scale={1.55} opacity={0.94} swayDelay={0.2} swayVariant="a" animate={!reducedMotion} />
+            <BlossomTree x={215} y={592} scale={1.15} flip opacity={0.88} swayDelay={1.6} swayVariant="b" animate={animateDesktopDetails} />
+            <BlossomTree x={335} y={580} scale={0.88} opacity={0.78} swayDelay={3.1} swayVariant="a" animate={animateDesktopDetails} />
+            <BlossomTree x={455} y={575} scale={0.72} flip opacity={0.68} swayDelay={0.9} swayVariant="b" animate={animateDesktopDetails} />
+            <BlossomTree x={965} y={585} scale={0.84} opacity={0.8} swayDelay={2.4} swayVariant="a" animate={animateDesktopDetails} />
+            <BlossomTree x={1115} y={602} scale={1.12} flip opacity={0.9} swayDelay={0.6} swayVariant="b" animate={animateDesktopDetails} />
+            <BlossomTree x={1355} y={625} scale={1.58} opacity={0.96} swayDelay={2.0} swayVariant="a" animate={!reducedMotion} />
           </g>
 
           {/* LAYER 4: Rolling warm sunlit meadow ground plane + pathside stones & wildflower tufts */}
-          <g transform={`translate(${foregroundShiftX * 0.25}, 0)`}>
+          <g ref={meadowRef} transform="translate(0, 0)">
             <path
               d="M-120 622 C180 582, 460 594, 760 618 C1050 640, 1290 595, 1620 578 L1620 880 L-120 880 Z"
               fill="url(#foreground-meadow-wash)"
             />
-            {/* Soft sunlit upper crest along foreground meadow separating it from midground hills */}
             <path
               d="M-100 620 C180 582, 460 594, 760 618 C1050 640, 1290 595, 1600 580"
               fill="none"
@@ -305,7 +407,6 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               strokeLinecap="round"
               opacity="0.48"
             />
-            {/* Rich watercolor meadow variation: sunlit warm chartreuse pools & deeper mossy foreground corners */}
             <g>
               <ellipse cx="440" cy="656" rx="320" ry="52" fill="#E3E48F" opacity="0.54" />
               <ellipse cx="980" cy="672" rx="300" ry="50" fill="#D5DD84" opacity="0.5" />
@@ -313,24 +414,22 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               <ellipse cx="940" cy="720" rx="330" ry="54" fill="#81A254" opacity="0.46" />
               <ellipse cx="140" cy="804" rx="360" ry="74" fill="#5D7D3D" opacity="0.4" />
               <ellipse cx="1290" cy="794" rx="380" ry="78" fill="#5A7A3A" opacity="0.42" />
-              {/* Subtle dappled shadows beneath the left & right blossom groves */}
               <ellipse cx="135" cy="642" rx="152" ry="28" fill="url(#tree-ground-shadow)" />
               <ellipse cx="1285" cy="644" rx="178" ry="30" fill="url(#tree-ground-shadow)" />
-              {/* Expressive natural meadow pigment washes (buttercup, wild rose, bluebell) */}
               <ellipse cx="345" cy="692" rx="46" ry="12" fill="#F0D06E" opacity="0.34" />
               <ellipse cx="675" cy="672" rx="54" ry="13" fill="#F0B5AC" opacity="0.32" />
               <ellipse cx="835" cy="744" rx="50" ry="13" fill="#9EC2D8" opacity="0.32" />
               <ellipse cx="1115" cy="696" rx="56" ry="14" fill="#EDCC6C" opacity="0.32" />
               <ellipse cx="520" cy="768" rx="58" ry="15" fill="#EEB4AA" opacity="0.3" />
             </g>
-            {/* Preserved sunlit foreground walking path with richer earthy bank shadow & warm cream sheen */}
+            {/* Preserved sunlit foreground walking path */}
             <path
               d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
               fill="none"
               stroke="#799156"
               strokeWidth="66"
               strokeLinecap="round"
-              opacity={0.28 + meadowBloom * 0.1}
+              opacity="0.32"
             />
             <path
               d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
@@ -338,7 +437,7 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               stroke="#F5ECDA"
               strokeWidth="54"
               strokeLinecap="round"
-              opacity={0.62 + meadowBloom * 0.22}
+              opacity="0.7"
             />
             <path
               d="M-30 733 C220 714, 420 753, 675 743 C895 733, 1020 756, 1175 770"
@@ -346,27 +445,27 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
               stroke="#FFF9EC"
               strokeWidth="20"
               strokeLinecap="round"
-              opacity={0.28 + meadowBloom * 0.1}
+              opacity="0.32"
             />
-            <PathsideVegetation opacity={0.96 - canopyArrival * 0.26} />
+            <PathsideVegetation opacity={0.9} animate={animateDesktopDetails} />
           </g>
 
-          {/* LAYER 5: Large Pink Flowering Canopy Tree (appears ONLY when scrolling to Questionnaire) */}
-          <g style={{ transition: 'opacity 900ms ease-out' }} opacity={canopyArrival}>
-            <CanopyFloweringTree opacity={1} breatheGlow={breatheGlow} />
+          {/* LAYER 5: Large Pink Flowering Canopy Tree (appears smoothly when scrolling to Questionnaire) */}
+          <g ref={canopyGroupRef} opacity={0}>
+            <CanopyFloweringTree opacity={1} breatheGlow={breatheGlow} animate={!reducedMotion} />
           </g>
 
-          {/* LAYER 6: Swaying foreground wildflower meadow (rendered BEHIND the living characters) */}
-          <g transform={`translate(${foregroundShiftX * 0.16}, 0)`}>
-            <WildflowerMeadowLayer density={0.94} />
+          {/* LAYER 6: Swaying foreground wildflower meadow (batched into 3 shared sway groups) */}
+          <g ref={foregroundFlowersRef} transform="translate(0, 0)">
+            <WildflowerMeadowLayer
+              density={0.94}
+              compact={isMobile}
+              animate={!reducedMotion}
+            />
           </g>
-          {meadowBloom > 0.08 && (
-            <g
-              className="hidden sm:block"
-              transform={`translate(${foregroundShiftX * 0.08 + 26}, 16)`}
-              opacity={meadowBloom * 0.72}
-            >
-              <WildflowerMeadowLayer density={0.85} />
+          {!isMobile && (
+            <g ref={bloomFlowersRef} transform="translate(26, 16)" opacity={0}>
+              <WildflowerMeadowLayer density={0.85} animate={!reducedMotion} />
             </g>
           )}
         </svg>
@@ -378,21 +477,29 @@ PanoramicBackdrop.displayName = 'PanoramicBackdrop';
 
 interface AmbientPetalsOverlayProps {
   introVisible: boolean;
-  canopyArrival: number;
+  showCanopyPetals: boolean;
+  isMobile: boolean;
   reducedMotion: boolean;
 }
 
 const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
-  ({ introVisible, canopyArrival, reducedMotion }) => {
+  ({ introVisible, showCanopyPetals, isMobile, reducedMotion }) => {
     if (reducedMotion || !introVisible) return null;
+
+    const heroPetals = isMobile
+      ? HERO_FALLING_PETALS.filter((p) => !p.mobileHide)
+      : HERO_FALLING_PETALS;
+    const motes = isMobile
+      ? SUNLIT_MOTES.filter((m) => !m.mobileHide)
+      : SUNLIT_MOTES;
 
     return (
       <>
         <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden="true">
-          {HERO_FALLING_PETALS.map((petal, idx) => (
+          {heroPetals.map((petal, idx) => (
             <span
               key={idx}
-              className={`${petal.mobileHide ? 'hidden sm:block' : 'block'} absolute will-change-transform`}
+              className="absolute block will-change-transform"
               style={{
                 left: petal.left,
                 top: '-4vh',
@@ -407,17 +514,17 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
           ))}
 
           {/* Tiny sunlit pollen motes hovering warmly across the countryside meadow */}
-          {SUNLIT_MOTES.map((mote, idx) => (
+          {motes.map((mote, idx) => (
             <span
               key={`mote-${idx}`}
-              className={`${mote.mobileHide ? 'hidden sm:block' : 'block'} animate-mote-float absolute rounded-full will-change-transform`}
+              className="animate-mote-float absolute block rounded-full will-change-transform"
               style={{
                 left: mote.left,
                 top: mote.top,
                 width: `${mote.size}px`,
                 height: `${mote.size}px`,
                 backgroundColor: '#FBF5E4',
-                boxShadow: '0 0 6px rgba(247, 232, 186, 0.72)',
+                boxShadow: '0 0 5px rgba(247, 232, 186, 0.68)',
                 animationDuration: `${mote.dur}s`,
                 animationDelay: `${mote.delay}s`,
               }}
@@ -426,15 +533,12 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
         </div>
 
         {/* Extra soft falling pink petals when resting beneath the large flowering canopy tree */}
-        {canopyArrival > 0.15 && (
-          <div
-            className="absolute inset-0 z-20 overflow-hidden transition-opacity duration-700"
-            style={{ opacity: canopyArrival * 0.72 }}
-          >
+        {showCanopyPetals && !isMobile && (
+          <div className="absolute inset-0 z-20 overflow-hidden opacity-70 transition-opacity duration-700">
             {[0, 1, 2, 3, 4, 5].map((idx) => (
               <span
                 key={idx}
-                className={`${idx % 2 === 1 ? 'hidden sm:block' : 'block'} absolute rounded-full will-change-transform`}
+                className="absolute block rounded-full will-change-transform"
                 style={{
                   left: `${14 + idx * 14.5}%`,
                   top: '-4vh',
@@ -464,18 +568,19 @@ AmbientPetalsOverlay.displayName = 'AmbientPetalsOverlay';
  * 3) Separate scroll-driven relaxation ONLY when breathing is idle.
  */
 export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
-  scrollProgress,
   scrollProgressRef,
+  scrollSubscriberRef,
+  scrollZone,
   leadButterflyRef,
   introPhase,
   slowBreathing,
   onBreathingSpotReached,
   onOpenChat,
   isChatOpen,
+  isMobile,
+  isBackgroundSuspended,
   reducedMotion,
 }) => {
-  const p = clamp01(scrollProgress);
-
   const girlContainerRef = useRef<HTMLDivElement | null>(null);
   const puppyContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -554,17 +659,24 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     };
   }, []);
 
-  const isNearHeroTop = p < 0.16;
-  const scrollThoughtZone: 'top' | 'mid' | 'tree' | 'settled' | 'bottom' =
-    p < 0.1
-      ? 'top'
-      : p < 0.25
-        ? 'mid'
-        : p <= 0.62
-          ? 'tree'
-          : p <= 0.72
-            ? 'settled'
-            : 'bottom';
+  const isNearHeroTop = scrollZone === 'top';
+  const scrollThoughtZone = scrollZone;
+
+  const isSuspendedRef = useRef(isBackgroundSuspended);
+  const isMobileRef = useRef(isMobile);
+  const resumePhysicsLoopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
+
+  useEffect(() => {
+    const wasSuspended = isSuspendedRef.current;
+    isSuspendedRef.current = isBackgroundSuspended;
+    if (wasSuspended && !isBackgroundSuspended) {
+      resumePhysicsLoopRef.current?.();
+    }
+  }, [isBackgroundSuspended]);
 
   // Occasional selective thoughts during Hero butterfly chasing (strictly suppressed during breathing)
   useEffect(() => {
@@ -634,9 +746,9 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     }
   }, [scrollThoughtZone, slowBreathing.status, triggerThought, hideThought]);
 
-  // Natural gentle eye blinking (independent cadences for girl & puppy so they feel alive)
+  // Natural gentle eye blinking (independent cadences for girl & puppy; skipped while suspended)
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || isBackgroundSuspended) return;
     let blinkTimeout = 0;
     let openTimeout = 0;
     let puppyBlinkTimeout = 0;
@@ -644,7 +756,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
     const scheduleGirlBlink = () => {
       blinkTimeout = window.setTimeout(() => {
-        if (!document.hidden) {
+        if (!document.hidden && !isSuspendedRef.current) {
           setIsBlinking(true);
           openTimeout = window.setTimeout(() => {
             setIsBlinking(false);
@@ -658,7 +770,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
     const schedulePuppyBlink = () => {
       puppyBlinkTimeout = window.setTimeout(() => {
-        if (!document.hidden) {
+        if (!document.hidden && !isSuspendedRef.current) {
           setIsPuppyBlinking(true);
           puppyOpenTimeout = window.setTimeout(() => {
             setIsPuppyBlinking(false);
@@ -678,7 +790,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       window.clearTimeout(puppyBlinkTimeout);
       window.clearTimeout(puppyOpenTimeout);
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, isBackgroundSuspended]);
 
   // Under prefers-reduced-motion, snap character positions cleanly on state/scroll changes without running a 60fps loop
   useEffect(() => {
@@ -690,7 +802,8 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       const isNarrowMobile = vw < 640;
       const bStatus = slowBreathing.status;
       const isInBreathingMode = bStatus !== 'idle';
-      const isScrollingToQuiz = !isInBreathingMode && scrollProgress >= 0.14;
+      const currentP = scrollProgressRef.current;
+      const isScrollingToQuiz = !isInBreathingMode && currentP >= 0.14;
 
       let gx = 75;
       let gy = isCompact ? 76 : 71;
@@ -711,7 +824,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         nextGPose = bStatus === 'approaching' ? 'resting' : 'slow_breathing';
         nextPPose = 'sitting';
       } else if (isScrollingToQuiz) {
-        const walkProgress = smoothstep(0.14, 0.78, scrollProgress);
+        const walkProgress = smoothstep(0.14, 0.78, currentP);
         const quizTreeGirlX = isCompact ? 84 : 85.5;
         const quizTreeGirlY = isCompact ? 84 : 76.5;
         const quizTreePuppyX = isCompact ? 68 : 75;
@@ -723,8 +836,8 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         px = lerp(63.5, quizTreePuppyX, walkProgress);
         py = lerp(77.5, quizTreePuppyY, walkProgress);
         pScale = lerp(0.92, isCompact ? 0.74 : 0.85, walkProgress);
-        nextGPose = scrollProgress >= 0.68 ? 'reflecting' : 'idle';
-        nextPPose = scrollProgress >= 0.68 ? 'sleeping' : 'sitting';
+        nextGPose = currentP >= 0.68 ? 'reflecting' : 'idle';
+        nextPPose = currentP >= 0.68 ? 'sleeping' : 'sitting';
       }
 
       if (girlContainerRef.current) {
@@ -752,7 +865,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     return () => {
       window.removeEventListener('resize', applyReducedPositions);
     };
-  }, [reducedMotion, slowBreathing.status, scrollProgress]);
+  }, [reducedMotion, slowBreathing.status, scrollZone, scrollProgressRef]);
 
   // Unified continuous physics loop (60fps compositor transforms + isolated character stride updates,
   // zero background re-renders, visibility-aware pausing when tab is hidden)
@@ -797,6 +910,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
     let rafId = 0;
     let lastTime = performance.now();
+    let lastFrameAt = 0;
 
     let committedGirlPose: GirlPose = 'curious';
     let committedPuppyPose: PuppyPose = 'curious';
@@ -809,12 +923,20 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     let committedJumpArc = 0;
 
     const tick = (now: number) => {
-      if (document.hidden) {
+      if (document.hidden || isSuspendedRef.current) {
         rafId = 0;
         return;
       }
 
-      const dt = Math.min(0.045, Math.max(0.004, (now - lastTime) / 1000));
+      const mobileNow = isMobileRef.current;
+      // On mobile, pace physics cleanly (~40fps) to leave ample frame headroom for touch & scrolling
+      if (mobileNow && now - lastFrameAt < 22) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastFrameAt = now;
+
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
       lastTime = now;
 
       const prog = scrollProgressRef.current;
@@ -1204,29 +1326,31 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         setPuppyFacing(puppy.facing);
       }
 
-      if (girlStepping && Math.abs(girl.stride - committedWalkPhase) >= 0.06) {
+      const strideStep = mobileNow ? 0.14 : 0.06;
+      if (girlStepping && Math.abs(girl.stride - committedWalkPhase) >= strideStep) {
         committedWalkPhase = girl.stride;
         setWalkPhase(girl.stride);
       }
-      if (puppyStepping && Math.abs(puppy.stride - committedPuppyWalkPhase) >= 0.06) {
+      if (puppyStepping && Math.abs(puppy.stride - committedPuppyWalkPhase) >= strideStep) {
         committedPuppyWalkPhase = puppy.stride;
         setPuppyWalkPhase(puppy.stride);
       }
 
       const nextJumpArc = nextPuppyPose === 'jumping' ? puppy.jumpProgress : 0;
-      if (Math.abs(nextJumpArc - committedJumpArc) > 0.002) {
+      const jumpStep = mobileNow ? 0.04 : 0.002;
+      if (Math.abs(nextJumpArc - committedJumpArc) > jumpStep) {
         committedJumpArc = nextJumpArc;
         setPuppyJumpArc(nextJumpArc);
       }
 
       const roundedAnchorX = Math.round(girl.x);
-      if (Math.abs(roundedAnchorX - committedAnchorX) >= 2) {
+      if (Math.abs(roundedAnchorX - committedAnchorX) >= (mobileNow ? 5 : 2)) {
         committedAnchorX = roundedAnchorX;
         setGirlAnchorX(roundedAnchorX);
       }
 
       const roundedHeadTilt = Number(girl.headTilt.toFixed(1));
-      if (Math.abs(roundedHeadTilt - committedHeadTilt) >= 0.25) {
+      if (Math.abs(roundedHeadTilt - committedHeadTilt) >= (mobileNow ? 0.65 : 0.25)) {
         committedHeadTilt = roundedHeadTilt;
         setHeadTilt(roundedHeadTilt);
       }
@@ -1235,10 +1359,12 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     };
 
     const startLoop = () => {
-      if (rafId || document.hidden) return;
+      if (rafId || document.hidden || isSuspendedRef.current) return;
       lastTime = performance.now();
       rafId = requestAnimationFrame(tick);
     };
+
+    resumePhysicsLoopRef.current = startLoop;
 
     const handleVisibility = () => {
       if (document.hidden) {
@@ -1255,13 +1381,15 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     startLoop();
 
     return () => {
+      resumePhysicsLoopRef.current = null;
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [reducedMotion, scrollProgressRef, leadButterflyRef]);
 
-  const scrollCanopy = smoothstep(0.2, 0.78, p);
+  const showCanopyPetals =
+    scrollZone === 'tree' || scrollZone === 'settled' || scrollZone === 'bottom';
   const easedBreath = 0.5 - Math.cos(slowBreathing.phaseProgress * Math.PI) / 2;
   const rawBreatheGlow =
     slowBreathing.status === 'active' || slowBreathing.status === 'paused'
@@ -1288,13 +1416,17 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-1000"
+      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-500 ${
+        isBackgroundSuspended ? 'animations-paused' : ''
+      }`}
       style={{ opacity: introPhase >= 1 ? 1 : 0 }}
     >
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <PanoramicBackdrop
-          scrollProgress={p}
+          scrollProgressRef={scrollProgressRef}
+          scrollSubscriberRef={scrollSubscriberRef}
           breatheGlow={quantizedBreatheGlow}
+          isMobile={isMobile}
           reducedMotion={reducedMotion}
         />
       </div>
@@ -1431,14 +1563,15 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <AmbientPetalsOverlay
           introVisible={introPhase >= 1}
-          canopyArrival={scrollCanopy}
+          showCanopyPetals={showCanopyPetals}
+          isMobile={isMobile}
           reducedMotion={reducedMotion}
         />
       </div>
 
-      {/* Lightweight cold-press watercolor cotton paper grain overlay (no costly full-screen blend readback) */}
+      {/* Pre-baked lightweight cotton paper grain overlay (desktop only to keep mobile compositing single-pass) */}
       <div
-        className="watercolor-paper-grain pointer-events-none absolute inset-0 opacity-[0.085]"
+        className="watercolor-paper-grain pointer-events-none absolute inset-0 hidden opacity-[0.38] md:block"
         aria-hidden="true"
       />
     </div>

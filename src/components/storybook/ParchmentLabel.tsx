@@ -22,6 +22,7 @@ export const ParchmentLabel: React.FC<ParchmentLabelProps> = React.memo(
         style={{
           backgroundImage:
             'var(--sketch-paper-grain), linear-gradient(180deg, rgba(251, 246, 234, 0.96) 0%, rgba(244, 236, 220, 0.94) 100%)',
+          backgroundSize: '96px 96px, auto',
           borderRadius: '18px 11px 20px 13px / 12px 16px 11px 15px',
           boxShadow:
             '2.5px 3.5px 0 rgba(74, 60, 48, 0.14), 0 8px 18px -10px rgba(58, 46, 35, 0.28)',

@@ -72,7 +72,7 @@ export const HeroBreathingPanel: React.FC<HeroBreathingPanelProps> = React.memo(
 
     return (
       <div
-        className="storybook-note-card mt-4 box-border w-full max-w-[min(100%,360px)] px-4 py-3.5 sm:mt-5 sm:max-w-[min(100%,375px)] sm:px-5 sm:py-4 lg:max-w-[min(100%,395px)]"
+        className="storybook-note-card mt-3 box-border w-full max-w-[min(100%,360px)] px-3.5 py-3 sm:mt-5 sm:max-w-[min(100%,375px)] sm:px-5 sm:py-4 lg:max-w-[min(100%,395px)]"
         aria-live="polite"
       >
         <SketchFrame variant="note" />
@@ -293,7 +293,7 @@ export const HeroBreathingPanel: React.FC<HeroBreathingPanelProps> = React.memo(
                   aria-label={
                     breathing.voiceEnabled ? 'Turn companion voice off' : 'Turn companion voice on'
                   }
-                  className={`btn-storybook btn-shape-a h-8 gap-1.5 px-2.5 text-[11px] font-medium ${
+                  className={`btn-storybook btn-shape-a min-h-[34px] gap-1.5 px-2.5 text-[11px] font-medium sm:h-8 sm:min-h-0 ${
                     breathing.voiceEnabled ? 'btn-storybook-chip-on' : 'btn-storybook-chip-off'
                   } ${breathing.isMuted ? 'opacity-60' : ''}`}
                 >
@@ -310,7 +310,7 @@ export const HeroBreathingPanel: React.FC<HeroBreathingPanelProps> = React.memo(
                       ? 'Turn nature ambience off'
                       : 'Turn nature ambience on'
                   }
-                  className={`btn-storybook btn-shape-b h-8 gap-1.5 px-2.5 text-[11px] font-medium ${
+                  className={`btn-storybook btn-shape-b min-h-[34px] gap-1.5 px-2.5 text-[11px] font-medium sm:h-8 sm:min-h-0 ${
                     breathing.ambienceEnabled ? 'btn-storybook-chip-on' : 'btn-storybook-chip-off'
                   } ${breathing.isMuted ? 'opacity-60' : ''}`}
                 >
@@ -326,7 +326,7 @@ export const HeroBreathingPanel: React.FC<HeroBreathingPanelProps> = React.memo(
                 aria-label={
                   breathing.isMuted ? 'Turn overall sound on' : 'Mute all breathing sound'
                 }
-                className={`btn-storybook btn-shape-c h-8 gap-1.5 px-2.5 text-[11px] font-medium ${
+                className={`btn-storybook btn-shape-c min-h-[34px] gap-1.5 px-2.5 text-[11px] font-medium sm:h-8 sm:min-h-0 ${
                   breathing.isMuted ? 'btn-storybook-chip-off' : 'btn-storybook-ink'
                 }`}
               >

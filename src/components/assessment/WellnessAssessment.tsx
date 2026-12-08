@@ -325,7 +325,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     const registeredEmail = submittedEmail || email.trim();
 
     return (
-      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-24 px-5 py-7 sm:px-8 sm:py-8">
+      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-24 px-4 py-6 sm:px-8 sm:py-8">
         <SketchFrame variant="folio" />
         <SketchCornerSprig
           variant="blossom"
@@ -407,7 +407,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
               />
             )}
 
-            <div className="relative z-10 flex items-start gap-3.5">
+            <div className="relative z-10 flex items-start gap-3 sm:gap-3.5">
               <span
                 className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px_9px_14px_10px/10px_13px_9px_12px] border-[1.5px] ${
                   emailDeliveryStatus === 'sent'
@@ -425,7 +425,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 )}
               </span>
 
-              <div className="min-w-0 flex-1 pr-4">
+              <div className="min-w-0 flex-1 pr-1 sm:pr-4">
                 <h3
                   className={`font-editorial text-[17px] font-medium leading-snug tracking-[-0.01em] ${
                     emailDeliveryStatus === 'sent'
@@ -505,7 +505,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   }
 
   return (
-    <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-2xl scroll-mt-24 px-5 py-7 sm:px-10 sm:py-10">
+    <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-2xl scroll-mt-24 px-4 py-6 sm:px-10 sm:py-10">
       <SketchFrame variant="folio" />
       <SketchCornerSprig
         variant="leaf"
@@ -514,7 +514,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
 
       <div className="relative z-10">
         {/* Illustrated stepping-stone progress path */}
-        <div className="mb-7">
+        <div className="mb-6 sm:mb-7">
           <div className="flex items-center justify-between gap-3 pr-0 text-xs text-[#736559] sm:pr-12">
             <span>
               {isDetailsStep
@@ -527,7 +527,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           </div>
 
           <div
-            className="mt-2.5 flex items-center gap-1.5 sm:gap-2"
+            className="mt-2.5 flex items-center gap-1 sm:gap-2"
             role="progressbar"
             aria-valuenow={stepIndex + 1}
             aria-valuemin={1}
@@ -591,13 +591,13 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                             handleScaleSelect(currentQuestion.id as ScaleQuestionId, option.value)
                           }
                           aria-pressed={selected}
-                          className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left sm:px-5 ${
+                          className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left sm:gap-4 sm:px-5 ${
                             selected
                               ? 'border-[#5e6f49] bg-[#eef2e6] text-[#2c251f] shadow-[2.5px_3px_0_rgba(94,111,73,0.2)]'
                               : 'border-[#706052]/30 bg-[#fdfbf6]/86 text-[#3f352e] hover:border-[#706052]/54 hover:bg-[#f7f2e8]'
                           }`}
                         >
-                          <div className="flex items-center gap-3.5">
+                          <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-3.5">
                             <span
                               className={`font-handwritten flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px_6px_10px_7px/7px_10px_6px_9px] border-[1.4px] text-lg font-bold tabular-nums transition-colors ${
                                 selected
@@ -607,7 +607,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                             >
                               {option.value}
                             </span>
-                            <div>
+                            <div className="min-w-0">
                               <div className="text-sm font-medium sm:text-[15px]">
                                 {option.label}
                               </div>
@@ -650,7 +650,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                               )
                             }
                             aria-pressed={selected}
-                            className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-4 px-4 py-3.5 text-left sm:px-5 ${
+                            className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left sm:gap-4 sm:px-5 sm:py-3.5 ${
                               selected
                                 ? currentQuestion.id === 'safety_check' && option.value !== 'safe'
                                   ? 'border-[#9c5b57] bg-[#f8eae7] text-[#2c251f] shadow-[2.5px_3px_0_rgba(156,91,87,0.2)]'
@@ -658,7 +658,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                                 : 'border-[#706052]/30 bg-[#fdfbf6]/86 text-[#3f352e] hover:border-[#706052]/54 hover:bg-[#f7f2e8]'
                             }`}
                           >
-                            <div>
+                            <div className="min-w-0">
                               <div className="text-sm font-medium sm:text-[15px]">
                                 {option.label}
                               </div>
@@ -707,7 +707,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setAnswers((prev) => ({ ...prev, improvement_goal: e.target.value }))
                   }
                   placeholder={currentQuestion.placeholder}
-                  className="storybook-input w-full px-4 py-3.5 text-sm leading-relaxed text-[#332b25] placeholder:text-[#96897d] sm:text-[15px]"
+                  className="storybook-input w-full px-3.5 py-3 text-[16px] leading-relaxed text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:py-3.5 sm:text-[15px]"
                 />
                 <p className="mt-2 text-xs text-[#7e7166]">
                   Optional — you are welcome to leave this blank or share whatever comes to mind.
@@ -749,7 +749,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setValidationError('');
                   }}
                   placeholder="How should we greet you?"
-                  className="storybook-input mt-1.5 min-h-[46px] w-full px-4 py-2.5 text-sm text-[#332b25] placeholder:text-[#96897d] sm:text-[15px]"
+                  className="storybook-input mt-1.5 min-h-[46px] w-full px-3.5 py-2.5 text-[16px] text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:text-[15px]"
                 />
               </div>
 
@@ -772,14 +772,14 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setValidationError('');
                   }}
                   placeholder="you@example.com"
-                  className="storybook-input mt-1.5 min-h-[46px] w-full px-4 py-2.5 text-sm text-[#332b25] placeholder:text-[#96897d] sm:text-[15px]"
+                  className="storybook-input mt-1.5 min-h-[46px] w-full px-3.5 py-2.5 text-[16px] text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:text-[15px]"
                 />
               </div>
 
               <div className="pt-2">
                 <label
                   htmlFor="mindscope-consent"
-                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-3.5 p-4 ${
+                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-3 p-3.5 sm:gap-3.5 sm:p-4 ${
                     consent
                       ? 'border-[#5e6f49]/65 bg-[#eef2e6]/88 shadow-[2px_2.5px_0_rgba(94,111,73,0.15)]'
                       : 'border-[#706052]/30 bg-[#f8f3ea]/88 hover:border-[#706052]/50'
@@ -846,14 +846,14 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         )}
 
         {/* Navigation footer with hand-drawn ink divider */}
-        <div className="mt-8 pt-2">
-          <SketchDivider className="mb-5" />
-          <div className="flex items-center justify-between gap-4">
+        <div className="mt-7 pt-2 sm:mt-8">
+          <SketchDivider className="mb-4 sm:mb-5" />
+          <div className="flex items-center justify-between gap-2.5 sm:gap-4">
             <button
               type="button"
               onClick={handlePrevious}
               disabled={stepIndex === 0 || submissionStatus === 'submitting'}
-              className={`btn-storybook btn-storybook-ghost btn-shape-c min-h-[44px] gap-2 px-4 py-2 text-sm font-medium ${
+              className={`btn-storybook btn-storybook-ghost btn-shape-c min-h-[44px] shrink-0 gap-1.5 px-3 py-2 text-sm font-medium sm:gap-2 sm:px-4 ${
                 stepIndex === 0 ? 'pointer-events-none opacity-0' : ''
               }`}
             >
@@ -864,7 +864,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             {!isDetailsStep ? (
               <button
                 type="submit"
-                className="btn-storybook btn-storybook-sage btn-shape-a min-h-[44px] gap-2 px-6 py-2.5 text-sm font-medium"
+                className="btn-storybook btn-storybook-sage btn-shape-a min-h-[44px] gap-1.5 px-4 py-2.5 text-sm font-medium sm:gap-2 sm:px-6"
               >
                 {currentQuestion?.id === 'improvement_goal' && !answers.improvement_goal.trim()
                   ? 'Skip & continue'
@@ -875,12 +875,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
               <button
                 type="submit"
                 disabled={submissionStatus === 'submitting'}
-                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[44px] gap-2 px-6 py-2.5 text-sm font-medium"
+                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[44px] gap-1.5 px-4 py-2.5 text-sm font-medium sm:gap-2 sm:px-6"
               >
                 {submissionStatus === 'submitting' ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Sending reflection...
+                    Sending...
                   </>
                 ) : submissionStatus === 'error' ? (
                   'Try sending again'

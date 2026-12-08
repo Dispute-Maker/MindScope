@@ -150,6 +150,10 @@ interface InteractiveButterfliesProps {
   /** True while slow breathing is active/paused so butterflies drift away gently for calm focus */
   retreatForBreathing: boolean;
   reducedMotion: boolean;
+  /** Narrow mobile viewport renders 3 curated butterflies instead of 5 for crisp 60fps */
+  isMobile?: boolean;
+  /** Suspends rAF physics & wing flutter when covered by a mobile overlay or deep in questionnaire */
+  isSuspended?: boolean;
 }
 
 /**
@@ -157,7 +161,7 @@ interface InteractiveButterfliesProps {
  * - Curved organic flight paths with velocity-hysteresis direction changes (zero flicker)
  * - Occasional gentle mid-air hover pauses before gliding gracefully onward
  * - Subtle foreground vs distant depth separation (scale, opacity, sunlit highlights, wing cadence)
- * - Visibility-aware rAF loop that pauses cleanly when tab is hidden
+ * - Visibility-aware & viewport-aware rAF loop that suspends cleanly when hidden or obscured
  */
 export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = React.memo(
   ({
@@ -166,14 +170,17 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
     introReady,
     retreatForBreathing,
     reducedMotion,
+    isMobile = false,
+    isSuspended = false,
   }) => {
+    const activeBlueprints = isMobile ? BUTTERFLY_BLUEPRINTS.slice(0, 3) : BUTTERFLY_BLUEPRINTS;
     const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
     const retreatRef = useRef(retreatForBreathing);
 
     useEffect(() => {
       retreatRef.current = retreatForBreathing;
       if (reducedMotion) {
-        BUTTERFLY_BLUEPRINTS.forEach((b, idx) => {
+        activeBlueprints.forEach((b, idx) => {
           const el = nodeRefs.current[idx];
           if (!el) return;
           const x = retreatForBreathing ? b.retreatX : b.startX;
@@ -181,11 +188,11 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           el.style.transform = `translate3d(${x}vw, ${y}vh, 0) translate(-50%, -50%) rotate(-8deg) scale(${b.scale})`;
         });
       }
-    }, [retreatForBreathing, reducedMotion]);
+    }, [retreatForBreathing, reducedMotion, activeBlueprints]);
 
     useEffect(() => {
       if (reducedMotion) {
-        BUTTERFLY_BLUEPRINTS.forEach((b, idx) => {
+        activeBlueprints.forEach((b, idx) => {
           const el = nodeRefs.current[idx];
           if (!el) return;
           const x = retreatRef.current ? b.retreatX : b.startX;
@@ -193,6 +200,10 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           el.style.transform = `translate3d(${x}vw, ${y}vh, 0) translate(-50%, -50%) rotate(-8deg) scale(${b.scale})`;
         });
         leadButterflyRef.current = { x: 62, y: 45, vx: 0, cursorActive: false };
+        return;
+      }
+
+      if (isSuspended) {
         return;
       }
 
@@ -224,7 +235,9 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         }
       };
 
-      const onTouchReact = (e: TouchEvent) => {
+      // React to intentional taps without hijacking continuous mobile scroll touchmove frames
+      const onTouchTap = (e: TouchEvent) => {
+        if (scrollProgressRef.current > 0.2) return;
         const touch = e.touches[0];
         if (!touch) return;
         updatePointerFromClient(touch.clientX, touch.clientY);
@@ -232,10 +245,9 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
 
       window.addEventListener('resize', onResize, { passive: true });
       window.addEventListener('pointermove', onPointerMove, { passive: true });
-      window.addEventListener('touchstart', onTouchReact, { passive: true });
-      window.addEventListener('touchmove', onTouchReact, { passive: true });
+      window.addEventListener('touchstart', onTouchTap, { passive: true });
 
-      const bodies = BUTTERFLY_BLUEPRINTS.map((b) => ({
+      const bodies = activeBlueprints.map((b) => ({
         x: b.startX,
         y: b.startY,
         vx: 0,
@@ -251,6 +263,9 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
 
       let rafId = 0;
       let lastTime = performance.now();
+      let lastRenderTime = 0;
+      // On narrow mobile screens, pace butterfly transforms smoothly (~40fps) to save battery & GPU
+      const minFrameMs = isMobile ? 24 : 0;
 
       const step = (now: number) => {
         if (document.hidden) {
@@ -258,7 +273,13 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           return;
         }
 
-        const dt = Math.min(0.045, Math.max(0.004, (now - lastTime) / 1000));
+        if (minFrameMs > 0 && now - lastRenderTime < minFrameMs) {
+          rafId = requestAnimationFrame(step);
+          return;
+        }
+        lastRenderTime = now;
+
+        const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
         lastTime = now;
         const t = now * 0.001;
         const p = scrollProgressRef.current;
@@ -276,7 +297,7 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         const autoHeroLeadX = 62 + Math.sin(t * 0.4) * 20 + Math.cos(t * 0.82) * 5;
         const autoHeroLeadY = 46 + Math.sin(t * 0.66) * 8 + Math.cos(t * 1.08) * 2.8;
 
-        BUTTERFLY_BLUEPRINTS.forEach((bp, idx) => {
+        activeBlueprints.forEach((bp, idx) => {
           const body = bodies[idx];
           const el = nodeRefs.current[idx];
           if (!el) return;
@@ -436,18 +457,21 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener('resize', onResize);
         window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('touchstart', onTouchReact);
-        window.removeEventListener('touchmove', onTouchReact);
+        window.removeEventListener('touchstart', onTouchTap);
       };
-    }, [reducedMotion, scrollProgressRef, leadButterflyRef]);
+    }, [reducedMotion, scrollProgressRef, leadButterflyRef, activeBlueprints, isMobile, isSuspended]);
 
     return (
       <div
-        className="pointer-events-none fixed inset-0 z-[35] overflow-hidden transition-opacity duration-1000"
-        style={{ opacity: introReady ? (retreatForBreathing ? 0.62 : 0.98) : 0 }}
+        className={`pointer-events-none fixed inset-0 z-[35] overflow-hidden transition-opacity duration-700 ${
+          isSuspended ? 'animations-paused' : ''
+        }`}
+        style={{
+          opacity: introReady ? (isSuspended ? 0.28 : retreatForBreathing ? 0.62 : 0.98) : 0,
+        }}
         aria-hidden="true"
       >
-        {BUTTERFLY_BLUEPRINTS.map((b, idx) => (
+        {activeBlueprints.map((b, idx) => (
           <div
             key={b.id}
             ref={(el) => {

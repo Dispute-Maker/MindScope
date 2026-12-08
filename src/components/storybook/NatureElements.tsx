@@ -1,5 +1,36 @@
 import React from 'react';
 
+const PETAL_DOTS = [
+  [-46, -138, 3.3, '#FFF9F4', false],
+  [-28, -158, 3.9, '#EA9D94', true],
+  [-10, -172, 2.9, '#FADBD5', false],
+  [14, -168, 3.8, '#DF8B82', true],
+  [36, -154, 3.2, '#FFF9F4', false],
+  [52, -134, 3.6, '#EAA39B', true],
+  [-58, -112, 3.0, '#E29289', false],
+  [-34, -124, 4.2, '#FFF8F1', true],
+  [-6, -142, 3.5, '#EBA49B', false],
+  [22, -136, 4.1, '#FFF9F4', true],
+  [46, -110, 3.3, '#DC857D', false],
+  [-18, -104, 3.2, '#FADED8', false],
+  [12, -108, 3.0, '#E99F96', false],
+  [60, -124, 2.7, '#F6CEC8', false],
+  [-42, -152, 2.7, '#D9867E', false],
+  [30, -176, 2.9, '#FFF7EF', false],
+  [-52, -128, 2.5, '#FBE0CE', false],
+  [8, -154, 3.1, '#F2B0A7', false],
+  [40, -126, 2.6, '#FFF8F0', false],
+] as const;
+
+const SPRING_LEAF_BUDS = [
+  [-24, -98, -28],
+  [-12, -116, -18],
+  [18, -100, 26],
+  [34, -118, 32],
+  [-40, -106, -38],
+  [6, -130, 14],
+] as const;
+
 /**
  * Hand-drawn MindScope storybook flowering tree:
  * dark sepia ink trunk and delicate forked twigs crowned with airy blush-pink watercolor
@@ -15,7 +46,8 @@ export const BlossomTree: React.FC<{
   blossomIntensity?: number;
   swayDelay?: number;
   swayVariant?: 'a' | 'b';
-}> = ({
+  animate?: boolean;
+}> = React.memo(({
   x,
   y,
   scale = 1,
@@ -24,38 +56,8 @@ export const BlossomTree: React.FC<{
   blossomIntensity = 1,
   swayDelay = 0,
   swayVariant = 'a',
+  animate = true,
 }) => {
-  const petalDots = [
-    [-46, -138, 3.3, '#FFF9F4', false],
-    [-28, -158, 3.9, '#EA9D94', true],
-    [-10, -172, 2.9, '#FADBD5', false],
-    [14, -168, 3.8, '#DF8B82', true],
-    [36, -154, 3.2, '#FFF9F4', false],
-    [52, -134, 3.6, '#EAA39B', true],
-    [-58, -112, 3.0, '#E29289', false],
-    [-34, -124, 4.2, '#FFF8F1', true],
-    [-6, -142, 3.5, '#EBA49B', false],
-    [22, -136, 4.1, '#FFF9F4', true],
-    [46, -110, 3.3, '#DC857D', false],
-    [-18, -104, 3.2, '#FADED8', false],
-    [12, -108, 3.0, '#E99F96', false],
-    [60, -124, 2.7, '#F6CEC8', false],
-    [-42, -152, 2.7, '#D9867E', false],
-    [30, -176, 2.9, '#FFF7EF', false],
-    [-52, -128, 2.5, '#FBE0CE', false],
-    [8, -154, 3.1, '#F2B0A7', false],
-    [40, -126, 2.6, '#FFF8F0', false],
-  ] as const;
-
-  const springLeafBuds = [
-    [-24, -98, -28],
-    [-12, -116, -18],
-    [18, -100, 26],
-    [34, -118, 32],
-    [-40, -106, -38],
-    [6, -130, 14],
-  ] as const;
-
   return (
     <g
       transform={`translate(${x}, ${y}) scale(${flip ? -scale : scale}, ${scale})`}
@@ -84,11 +86,15 @@ export const BlossomTree: React.FC<{
       />
 
       <g
-        className={swayVariant === 'a' ? 'animate-tree-sway' : 'animate-tree-sway-alt'}
-        style={{
-          transformOrigin: '0px -78px',
-          animationDelay: `${swayDelay}s`,
-        }}
+        className={animate ? (swayVariant === 'a' ? 'animate-tree-sway' : 'animate-tree-sway-alt') : undefined}
+        style={
+          animate
+            ? {
+                transformOrigin: '0px -78px',
+                animationDelay: `${swayDelay}s`,
+              }
+            : undefined
+        }
       >
         {/* Layered sunlit pink/peach & soft shaded underside watercolor blossom clouds */}
         <g opacity={0.94 * blossomIntensity}>
@@ -103,7 +109,7 @@ export const BlossomTree: React.FC<{
 
         {/* Deeper spring-sage leaf buds peeking softly near inner boughs */}
         <g opacity={0.78 * blossomIntensity}>
-          {springLeafBuds.map(([lx, ly, rot], idx) => (
+          {SPRING_LEAF_BUDS.map(([lx, ly, rot], idx) => (
             <ellipse
               key={idx}
               cx={lx}
@@ -154,7 +160,7 @@ export const BlossomTree: React.FC<{
 
         {/* Painted blossom clusters & petal confetti with warm sunlight highlights */}
         <g opacity={blossomIntensity}>
-          {petalDots.map(([px, py, r, color, isCluster], idx) => (
+          {PETAL_DOTS.map(([px, py, r, color, isCluster], idx) => (
             <g key={idx}>
               <circle cx={px} cy={py} r={r} fill={color} opacity={0.95} />
               {isCluster && (
@@ -170,19 +176,23 @@ export const BlossomTree: React.FC<{
       </g>
     </g>
   );
-};
+});
+BlossomTree.displayName = 'BlossomTree';
+
+const CLOUDS_DATA = [
+  { y: 92, scale: 1.05, duration: 76, delay: -14, opacity: 0.62 },
+  { y: 156, scale: 0.78, duration: 96, delay: -54, opacity: 0.5 },
+  { y: 68, scale: 0.88, duration: 84, delay: -36, opacity: 0.54 },
+] as const;
 
 /**
  * Soft hand-painted watercolor clouds drifting slowly across the upper pastel sky.
  */
-export const WatercolorClouds: React.FC<{ reducedMotion?: boolean }> = ({
+export const WatercolorClouds: React.FC<{ reducedMotion?: boolean; compact?: boolean }> = React.memo(({
   reducedMotion = false,
+  compact = false,
 }) => {
-  const clouds = [
-    { y: 92, scale: 1.05, duration: 76, delay: -14, opacity: 0.62 },
-    { y: 156, scale: 0.78, duration: 96, delay: -54, opacity: 0.5 },
-    { y: 68, scale: 0.88, duration: 84, delay: -36, opacity: 0.54 },
-  ];
+  const clouds = compact ? CLOUDS_DATA.slice(0, 2) : CLOUDS_DATA;
 
   return (
     <g aria-hidden="true">
@@ -211,14 +221,16 @@ export const WatercolorClouds: React.FC<{ reducedMotion?: boolean }> = ({
       ))}
     </g>
   );
-};
+});
+WatercolorClouds.displayName = 'WatercolorClouds';
 
 /**
  * Distant storybook songbirds gliding occasionally along curved paths across the far hills.
- * Minimal count (3 tiny birds total across long staggered cycles) so the sky stays peaceful.
+ * Minimal count so the sky stays peaceful and lightweight on mobile GPUs.
  */
-export const DistantSkyBirds: React.FC<{ reducedMotion?: boolean }> = ({
+export const DistantSkyBirds: React.FC<{ reducedMotion?: boolean; compact?: boolean }> = React.memo(({
   reducedMotion = false,
+  compact = false,
 }) => {
   if (reducedMotion) return null;
 
@@ -237,22 +249,24 @@ export const DistantSkyBirds: React.FC<{ reducedMotion?: boolean }> = ({
           />
         </g>
       </g>
-      <g
-        className="animate-bird-glide"
-        style={{ animationDuration: '28s', animationDelay: '-2.6s' }}
-      >
-        <g transform="translate(0, 202) scale(0.82)">
-          <path
-            className="animate-bird-wing"
-            style={{ animationDelay: '0.28s' }}
-            d="M-9 2 Q-4 -4 0 0 Q4 -4 9 2"
-            fill="none"
-            stroke="#6B5F57"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-          />
+      {!compact && (
+        <g
+          className="animate-bird-glide"
+          style={{ animationDuration: '28s', animationDelay: '-2.6s' }}
+        >
+          <g transform="translate(0, 202) scale(0.82)">
+            <path
+              className="animate-bird-wing"
+              style={{ animationDelay: '0.28s' }}
+              d="M-9 2 Q-4 -4 0 0 Q4 -4 9 2"
+              fill="none"
+              stroke="#6B5F57"
+              strokeWidth="1.35"
+              strokeLinecap="round"
+            />
+          </g>
         </g>
-      </g>
+      )}
 
       {/* Solitary distant songbird gliding right -> left on a slower, higher arc */}
       <g
@@ -273,7 +287,34 @@ export const DistantSkyBirds: React.FC<{ reducedMotion?: boolean }> = ({
       </g>
     </g>
   );
-};
+});
+DistantSkyBirds.displayName = 'DistantSkyBirds';
+
+const CANOPY_BLOSSOMS = [
+  [180, 95, 5.2, '#FAF4EE'],
+  [250, 72, 6.2, '#E9B7B1'],
+  [325, 110, 4.8, '#F8E7E4'],
+  [400, 62, 5.8, '#E1A49D'],
+  [480, 92, 6.5, '#FBF6F1'],
+  [560, 58, 5.4, '#E8B5AF'],
+  [655, 84, 6.0, '#FAF3EE'],
+  [745, 56, 5.2, '#DF9F97'],
+  [835, 88, 6.4, '#F7E3DF'],
+  [925, 68, 5.6, '#E8B6B0'],
+  [1015, 98, 6.1, '#FAF5F0'],
+  [1105, 76, 5.4, '#E3A8A1'],
+  [1190, 118, 5.8, '#F8EAE6'],
+  [1265, 152, 4.8, '#E7B5AF'],
+  [115, 148, 4.5, '#E4AAA3'],
+  [215, 142, 4.4, '#FAF4EE'],
+  [370, 144, 5.0, '#E8B7B1'],
+  [520, 134, 4.6, '#FAF4EE'],
+  [695, 132, 5.2, '#E3A9A2'],
+  [875, 142, 4.7, '#FAF5F0'],
+  [1045, 152, 5.0, '#E6B2AC'],
+  [1160, 198, 4.5, '#FAF3EE'],
+  [1235, 240, 4.2, '#E8B5AF'],
+] as const;
 
 /**
  * The Magnificent Pink Flowering Canopy Tree (appears smoothly when scrolling to Check-in).
@@ -282,39 +323,14 @@ export const DistantSkyBirds: React.FC<{ reducedMotion?: boolean }> = ({
 export const CanopyFloweringTree: React.FC<{
   opacity?: number;
   breatheGlow?: number;
-}> = ({ opacity = 1, breatheGlow = 0 }) => {
-  const canopyBlossoms = [
-    [180, 95, 5.2, '#FAF4EE'],
-    [250, 72, 6.2, '#E9B7B1'],
-    [325, 110, 4.8, '#F8E7E4'],
-    [400, 62, 5.8, '#E1A49D'],
-    [480, 92, 6.5, '#FBF6F1'],
-    [560, 58, 5.4, '#E8B5AF'],
-    [655, 84, 6.0, '#FAF3EE'],
-    [745, 56, 5.2, '#DF9F97'],
-    [835, 88, 6.4, '#F7E3DF'],
-    [925, 68, 5.6, '#E8B6B0'],
-    [1015, 98, 6.1, '#FAF5F0'],
-    [1105, 76, 5.4, '#E3A8A1'],
-    [1190, 118, 5.8, '#F8EAE6'],
-    [1265, 152, 4.8, '#E7B5AF'],
-    [115, 148, 4.5, '#E4AAA3'],
-    [215, 142, 4.4, '#FAF4EE'],
-    [370, 144, 5.0, '#E8B7B1'],
-    [520, 134, 4.6, '#FAF4EE'],
-    [695, 132, 5.2, '#E3A9A2'],
-    [875, 142, 4.7, '#FAF5F0'],
-    [1045, 152, 5.0, '#E6B2AC'],
-    [1160, 198, 4.5, '#FAF3EE'],
-    [1235, 240, 4.2, '#E8B5AF'],
-  ] as const;
-
+  animate?: boolean;
+}> = React.memo(({ opacity = 1, breatheGlow = 0, animate = true }) => {
   return (
     <g opacity={opacity}>
       {/* Lush overhanging watercolor blossom canopy with slow gentle sway */}
       <g
-        className="animate-tree-sway-alt"
-        style={{ transformOrigin: '1120px 260px', animationDuration: '12s' }}
+        className={animate ? 'animate-tree-sway-alt' : undefined}
+        style={animate ? { transformOrigin: '1120px 260px', animationDuration: '12s' } : undefined}
       >
         <g>
           <ellipse cx="860" cy="146" rx="320" ry="118" fill="url(#blossom-cloud-shadow)" opacity="0.74" />
@@ -339,7 +355,7 @@ export const CanopyFloweringTree: React.FC<{
 
         {/* Painted blossom clusters & drifting petal highlights */}
         <g>
-          {canopyBlossoms.map(([bx, by, br, color], idx) => (
+          {CANOPY_BLOSSOMS.map(([bx, by, br, color], idx) => (
             <g key={idx}>
               <circle cx={bx} cy={by} r={br} fill={color} opacity="0.96" />
               <circle
@@ -399,24 +415,28 @@ export const CanopyFloweringTree: React.FC<{
       />
     </g>
   );
-};
+});
+CanopyFloweringTree.displayName = 'CanopyFloweringTree';
+
+const COTTAGES_DATA = [
+  { x: 540, y: 392, w: 28, h: 20, roof: '#C67D58', chimney: false },
+  { x: 574, y: 386, w: 32, h: 24, roof: '#B36C4B', chimney: false },
+  { x: 612, y: 396, w: 26, h: 18, roof: '#CF8E64', chimney: false },
+  { x: 650, y: 384, w: 36, h: 25, roof: '#BE7554', chimney: true },
+  { x: 694, y: 392, w: 30, h: 20, roof: '#9E634B', chimney: false },
+  { x: 734, y: 388, w: 38, h: 24, roof: '#C47E5B', chimney: true },
+  { x: 642, y: 348, w: 24, h: 16, roof: '#B57253', chimney: false },
+  { x: 786, y: 396, w: 22, h: 15, roof: '#C78562', chimney: false },
+] as const;
 
 /**
  * Quaint hillside cottages nestled on the distant countryside ridge,
- * now with tiny living chimney smoke wisps and subtle pastoral fence details.
+ * with tiny living chimney smoke wisps and subtle pastoral fence details.
  */
-export const HillsideVillage: React.FC<{ opacity?: number }> = ({ opacity = 1 }) => {
-  const cottages = [
-    { x: 540, y: 392, w: 28, h: 20, roof: '#C67D58' },
-    { x: 574, y: 386, w: 32, h: 24, roof: '#B36C4B' },
-    { x: 612, y: 396, w: 26, h: 18, roof: '#CF8E64' },
-    { x: 650, y: 384, w: 36, h: 25, roof: '#BE7554', chimney: true },
-    { x: 694, y: 392, w: 30, h: 20, roof: '#9E634B' },
-    { x: 734, y: 388, w: 38, h: 24, roof: '#C47E5B', chimney: true },
-    { x: 642, y: 348, w: 24, h: 16, roof: '#B57253' },
-    { x: 786, y: 396, w: 22, h: 15, roof: '#C78562' },
-  ];
-
+export const HillsideVillage: React.FC<{ opacity?: number; animateSmoke?: boolean }> = React.memo(({
+  opacity = 1,
+  animateSmoke = true,
+}) => {
   return (
     <g opacity={opacity}>
       {/* Two-tone richer mossy & sunlit sage tree tufts nestled behind the hillside cottages */}
@@ -442,7 +462,7 @@ export const HillsideVillage: React.FC<{ opacity?: number }> = ({ opacity = 1 })
         <path d="M444 428 Q482 424 520 423 M444 433 Q482 429 520 428" />
       </g>
 
-      {cottages.map((c, idx) => (
+      {COTTAGES_DATA.map((c, idx) => (
         <g key={idx}>
           {/* Soft shadow grounding each cottage onto the hillside */}
           <ellipse
@@ -466,22 +486,26 @@ export const HillsideVillage: React.FC<{ opacity?: number }> = ({ opacity = 1 })
                 stroke="#5A4B40"
                 strokeWidth="0.7"
               />
-              <circle
-                cx={c.x + c.w - 7}
-                cy={c.y - 17}
-                r="3.2"
-                fill="#FFFDF8"
-                className="animate-chimney-smoke"
-                style={{ animationDelay: `${idx * 1.8}s` }}
-              />
-              <circle
-                cx={c.x + c.w - 6}
-                cy={c.y - 17}
-                r="2.4"
-                fill="#FFFDF8"
-                className="animate-chimney-smoke"
-                style={{ animationDelay: `${idx * 1.8 + 3.6}s` }}
-              />
+              {animateSmoke && (
+                <>
+                  <circle
+                    cx={c.x + c.w - 7}
+                    cy={c.y - 17}
+                    r="3.2"
+                    fill="#FFFDF8"
+                    className="animate-chimney-smoke"
+                    style={{ animationDelay: `${idx * 1.8}s` }}
+                  />
+                  <circle
+                    cx={c.x + c.w - 6}
+                    cy={c.y - 17}
+                    r="2.4"
+                    fill="#FFFDF8"
+                    className="animate-chimney-smoke"
+                    style={{ animationDelay: `${idx * 1.8 + 3.6}s` }}
+                  />
+                </>
+              )}
             </g>
           )}
           {/* Warm sunlit whitewashed cottage wall with subtle shaded right side */}
@@ -547,35 +571,39 @@ export const HillsideVillage: React.FC<{ opacity?: number }> = ({ opacity = 1 })
       ))}
     </g>
   );
-};
+});
+HillsideVillage.displayName = 'HillsideVillage';
+
+const PATH_TUFTS = [
+  { x: 525, y: 616, scale: 0.78, flower: '#F2B8B0', delay: 0.3 },
+  { x: 612, y: 662, scale: 0.9, flower: '#FFFBF3', delay: 1.4 },
+  { x: 468, y: 688, scale: 0.85, flower: '#F0C55A', delay: 2.1 },
+  { x: 758, y: 716, scale: 0.95, flower: '#8EBBD4', delay: 0.8 },
+  { x: 896, y: 742, scale: 0.88, flower: '#EFACA3', delay: 2.7 },
+  { x: 1054, y: 734, scale: 0.92, flower: '#FFFBF3', delay: 1.1 },
+  { x: 256, y: 712, scale: 0.86, flower: '#F0C55A', delay: 1.9 },
+] as const;
+
+const PATH_STONES = [
+  { x: 576, y: 564, rx: 9, ry: 3.5, rot: -14 },
+  { x: 556, y: 598, rx: 11, ry: 4.2, rot: 8 },
+  { x: 582, y: 638, rx: 12, ry: 4.5, rot: 16 },
+  { x: 642, y: 676, rx: 14, ry: 5.0, rot: 10 },
+  { x: 726, y: 706, rx: 15, ry: 5.2, rot: 6 },
+] as const;
 
 /**
  * Natural meadow vegetation, soft stepping stones, and tiny clover/wildflower tufts
  * framing the winding walking path for richer storybook depth.
  */
-export const PathsideVegetation: React.FC<{ opacity?: number }> = ({ opacity = 0.9 }) => {
-  const tufts = [
-    { x: 525, y: 616, scale: 0.78, flower: '#F2B8B0', delay: 0.3 },
-    { x: 612, y: 662, scale: 0.9, flower: '#FFFBF3', delay: 1.4 },
-    { x: 468, y: 688, scale: 0.85, flower: '#F0C55A', delay: 2.1 },
-    { x: 758, y: 716, scale: 0.95, flower: '#8EBBD4', delay: 0.8 },
-    { x: 896, y: 742, scale: 0.88, flower: '#EFACA3', delay: 2.7 },
-    { x: 1054, y: 734, scale: 0.92, flower: '#FFFBF3', delay: 1.1 },
-    { x: 256, y: 712, scale: 0.86, flower: '#F0C55A', delay: 1.9 },
-  ];
-
-  const stones = [
-    { x: 576, y: 564, rx: 9, ry: 3.5, rot: -14 },
-    { x: 556, y: 598, rx: 11, ry: 4.2, rot: 8 },
-    { x: 582, y: 638, rx: 12, ry: 4.5, rot: 16 },
-    { x: 642, y: 676, rx: 14, ry: 5.0, rot: 10 },
-    { x: 726, y: 706, rx: 15, ry: 5.2, rot: 6 },
-  ];
-
+export const PathsideVegetation: React.FC<{ opacity?: number; animate?: boolean }> = React.memo(({
+  opacity = 0.9,
+  animate = true,
+}) => {
   return (
     <g opacity={opacity}>
       {/* Pale watercolor stepping stones with subtle shadow & sunlit bevel along the winding path */}
-      {stones.map((s, idx) => (
+      {PATH_STONES.map((s, idx) => (
         <g key={idx} transform={`rotate(${s.rot} ${s.x} ${s.y})`}>
           <ellipse cx={s.x + 1.2} cy={s.y + 1.7} rx={s.rx + 1.2} ry={s.ry + 0.6} fill="#6F834F" opacity="0.38" />
           <ellipse
@@ -593,12 +621,18 @@ export const PathsideVegetation: React.FC<{ opacity?: number }> = ({ opacity = 0
       ))}
 
       {/* Small swaying grass & multi-petal wildflower tufts along path edges and meadow slopes */}
-      {tufts.map((t, idx) => (
+      {PATH_TUFTS.map((t, idx) => (
         <g key={idx} transform={`translate(${t.x}, ${t.y}) scale(${t.scale})`}>
           <ellipse cx="1" cy="1" rx="10.5" ry="2.9" fill="#526B38" opacity="0.28" />
           <g
-            className={idx % 2 === 0 ? 'animate-meadow-sway-gentle' : 'animate-meadow-sway-slow'}
-            style={{ transformOrigin: '0px 0px', animationDelay: `${t.delay}s` }}
+            className={
+              animate
+                ? idx % 2 === 0
+                  ? 'animate-meadow-sway-gentle'
+                  : 'animate-meadow-sway-slow'
+                : undefined
+            }
+            style={animate ? { transformOrigin: '0px 0px', animationDelay: `${t.delay}s` } : undefined}
           >
             <path
               d="M0 0 Q-5 -12 -9 -20 M1 0 Q2 -14 4 -23 M3 0 Q8 -10 12 -16"
@@ -626,166 +660,181 @@ export const PathsideVegetation: React.FC<{ opacity?: number }> = ({ opacity = 0
       ))}
     </g>
   );
-};
+});
+PathsideVegetation.displayName = 'PathsideVegetation';
+
+const DAISIES_DATA = [
+  { x: 46, y: 752, r: 9.5, c: '#C8724F', petal: '#FFFDF8', sway: 'a' },
+  { x: 112, y: 786, r: 12, c: '#D89248', petal: '#FCF8F0', sway: 'b' },
+  { x: 178, y: 736, r: 7.5, c: '#BE6854', petal: '#F6C7C0', sway: 'c' },
+  { x: 248, y: 794, r: 10.5, c: '#CC824A', petal: '#FFFDF8', sway: 'a' },
+  { x: 320, y: 760, r: 9, c: '#BA654F', petal: '#FCF8F0', sway: 'b' },
+  { x: 406, y: 800, r: 12.2, c: '#D68E4B', petal: '#FFFDF8', sway: 'c' },
+  { x: 484, y: 768, r: 8.2, c: '#C4705E', petal: '#F5C4BC', sway: 'a' },
+  { x: 568, y: 804, r: 11, c: '#CE824B', petal: '#FFFDF8', sway: 'b' },
+  { x: 656, y: 778, r: 8.6, c: '#C66E52', petal: '#FCF8F1', sway: 'c' },
+  { x: 744, y: 796, r: 12, c: '#DA944D', petal: '#FFFDF8', sway: 'a' },
+  { x: 834, y: 754, r: 8, c: '#BC6B5B', petal: '#F3C0B9', sway: 'b' },
+  { x: 916, y: 792, r: 10.8, c: '#CC8049', petal: '#FFFDF8', sway: 'c' },
+  { x: 996, y: 764, r: 9.2, c: '#C26E54', petal: '#FCF8F0', sway: 'a' },
+  { x: 1080, y: 800, r: 11.8, c: '#D58E4C', petal: '#FFFDF8', sway: 'b' },
+  { x: 1164, y: 750, r: 8.4, c: '#C67363', petal: '#F6CBC4', sway: 'c' },
+  { x: 1244, y: 788, r: 10.6, c: '#CC7E48', petal: '#FFFDF8', sway: 'a' },
+  { x: 1326, y: 748, r: 9.2, c: '#BC6B52', petal: '#FCF8F0', sway: 'b' },
+  { x: 1394, y: 786, r: 11.4, c: '#D68E4A', petal: '#FFFDF8', sway: 'c' },
+] as const;
+
+const GRASS_BLADES_DATA = Array.from({ length: 38 }, (_, idx) => {
+  const gx = 16 + idx * 38 + ((idx % 3) * 8 - 7);
+  const gh = 48 + (idx % 5) * 16 + (idx % 2 === 0 ? 8 : 0);
+  const curve = idx % 2 === 0 ? 11 : -12;
+  const swayGroup: 'a' | 'b' | 'c' = idx % 3 === 0 ? 'b' : idx % 3 === 1 ? 'a' : 'c';
+  return { idx, gx, gh, curve, swayGroup };
+});
+
+const DAISY_PETAL_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 
 /**
  * Foreground wildflower meadow of painterly white daisies with terracotta/ochre centers,
  * varied heights and flower sizes (daisies, blush anemones, bluebells, golden buttercups),
- * and staggered swaying slender grass stalks.
+ * and gentle swaying slender grass stalks.
+ *
+ * Performance architecture: Batches 56+ individual grass/daisy elements into 3 shared
+ * wind-sway groups ('a' | 'b' | 'c') instead of 56 separate animated SVG nodes, cutting
+ * mobile SVG paint/recalculation overhead dramatically while preserving staggered organic breeze.
  */
 export const WildflowerMeadowLayer: React.FC<{
   density?: number;
   className?: string;
-}> = ({ density = 1, className = '' }) => {
-  const daisies = [
-    { x: 46, y: 752, r: 9.5, c: '#C8724F', petal: '#FFFDF8', sway: 'a' },
-    { x: 112, y: 786, r: 12, c: '#D89248', petal: '#FCF8F0', sway: 'b' },
-    { x: 178, y: 736, r: 7.5, c: '#BE6854', petal: '#F6C7C0', sway: 'c' },
-    { x: 248, y: 794, r: 10.5, c: '#CC824A', petal: '#FFFDF8', sway: 'a' },
-    { x: 320, y: 760, r: 9, c: '#BA654F', petal: '#FCF8F0', sway: 'b' },
-    { x: 406, y: 800, r: 12.2, c: '#D68E4B', petal: '#FFFDF8', sway: 'c' },
-    { x: 484, y: 768, r: 8.2, c: '#C4705E', petal: '#F5C4BC', sway: 'a' },
-    { x: 568, y: 804, r: 11, c: '#CE824B', petal: '#FFFDF8', sway: 'b' },
-    { x: 656, y: 778, r: 8.6, c: '#C66E52', petal: '#FCF8F1', sway: 'c' },
-    { x: 744, y: 796, r: 12, c: '#DA944D', petal: '#FFFDF8', sway: 'a' },
-    { x: 834, y: 754, r: 8, c: '#BC6B5B', petal: '#F3C0B9', sway: 'b' },
-    { x: 916, y: 792, r: 10.8, c: '#CC8049', petal: '#FFFDF8', sway: 'c' },
-    { x: 996, y: 764, r: 9.2, c: '#C26E54', petal: '#FCF8F0', sway: 'a' },
-    { x: 1080, y: 800, r: 11.8, c: '#D58E4C', petal: '#FFFDF8', sway: 'b' },
-    { x: 1164, y: 750, r: 8.4, c: '#C67363', petal: '#F6CBC4', sway: 'c' },
-    { x: 1244, y: 788, r: 10.6, c: '#CC7E48', petal: '#FFFDF8', sway: 'a' },
-    { x: 1326, y: 748, r: 9.2, c: '#BC6B52', petal: '#FCF8F0', sway: 'b' },
-    { x: 1394, y: 786, r: 11.4, c: '#D68E4A', petal: '#FFFDF8', sway: 'c' },
-  ] as const;
+  compact?: boolean;
+  animate?: boolean;
+}> = React.memo(({ density = 1, className = '', compact = false, animate = true }) => {
+  const activeGrass = compact
+    ? GRASS_BLADES_DATA.filter((_, idx) => idx % 2 === 0)
+    : GRASS_BLADES_DATA;
+  const activeDaisies = compact
+    ? DAISIES_DATA.filter((_, idx) => idx % 3 !== 2)
+    : DAISIES_DATA;
 
-  const grassBlades = Array.from({ length: 38 }, (_, idx) => {
-    const gx = 16 + idx * 38 + ((idx % 3) * 8 - 7);
-    const gh = 48 + (idx % 5) * 16 + (idx % 2 === 0 ? 8 : 0);
-    const curve = idx % 2 === 0 ? 11 : -12;
-    const swayClass =
-      idx % 3 === 0
-        ? 'animate-meadow-sway-slow'
-        : idx % 3 === 1
-          ? 'animate-meadow-sway'
-          : 'animate-meadow-sway-gentle';
-    return { gx, gh, curve, swayClass };
-  });
+  const groups: ReadonlyArray<{
+    id: 'a' | 'b' | 'c';
+    animClass: string;
+    delay: string;
+  }> = [
+    { id: 'a', animClass: 'animate-meadow-wave-a', delay: '0s' },
+    { id: 'b', animClass: 'animate-meadow-wave-b', delay: '-1.8s' },
+    { id: 'c', animClass: 'animate-meadow-wave-c', delay: '-3.4s' },
+  ];
 
   return (
     <g className={className} opacity={density}>
-      {/* Fine hand-drawn swaying grass stalks & expressive natural wildflower buds */}
-      {grassBlades.map((b, idx) => (
-        <g
-          key={idx}
-          className={b.swayClass}
-          style={{
-            transformOrigin: `${b.gx}px 855px`,
-            animationDelay: `${(idx % 7) * 0.42}s`,
-          }}
-        >
-          <path
-            d={`M${b.gx} 858 Q${b.gx + b.curve} ${858 - b.gh * 0.55} ${b.gx + b.curve * 1.4} ${858 - b.gh}`}
-            fill="none"
-            stroke={idx % 3 === 0 ? '#47612F' : idx % 3 === 1 ? '#5F7E3D' : '#7B9950'}
-            strokeWidth={idx % 3 === 0 ? '1.85' : '1.25'}
-            strokeLinecap="round"
-            opacity="0.88"
-          />
-          {idx % 3 === 0 && (
-            <g>
-              <circle
-                cx={b.gx + b.curve * 1.4}
-                cy={858 - b.gh}
-                r={idx % 6 === 0 ? '3.6' : '3'}
-                fill={idx % 6 === 0 ? '#6EA3C4' : idx % 9 === 0 ? '#EA9A91' : '#F1C24C'}
-                opacity="0.96"
-              />
-              <circle
-                cx={b.gx + b.curve * 1.4 + 2.4}
-                cy={858 - b.gh - 1.4}
-                r="1.95"
-                fill={idx % 6 === 0 ? '#9BC5DF' : idx % 9 === 0 ? '#F7C4BC' : '#FAD97C'}
-                opacity="0.9"
-              />
-              <circle
-                cx={b.gx + b.curve * 1.4}
-                cy={858 - b.gh}
-                r="1.1"
-                fill={idx % 6 === 0 ? '#FFF7DF' : '#C9783B'}
-                opacity="0.92"
-              />
-            </g>
-          )}
-        </g>
-      ))}
+      {groups.map((grp) => {
+        const blades = activeGrass.filter((b) => b.swayGroup === grp.id);
+        const flowers = activeDaisies.filter((d) => d.sway === grp.id);
+        return (
+          <g
+            key={grp.id}
+            className={animate ? grp.animClass : undefined}
+            style={
+              animate
+                ? { transformOrigin: '720px 858px', animationDelay: grp.delay }
+                : undefined
+            }
+          >
+            {/* Fine hand-drawn grass stalks & expressive natural wildflower buds */}
+            {blades.map((b) => (
+              <g key={`g-${b.idx}`}>
+                <path
+                  d={`M${b.gx} 858 Q${b.gx + b.curve} ${858 - b.gh * 0.55} ${b.gx + b.curve * 1.4} ${858 - b.gh}`}
+                  fill="none"
+                  stroke={b.idx % 3 === 0 ? '#47612F' : b.idx % 3 === 1 ? '#5F7E3D' : '#7B9950'}
+                  strokeWidth={b.idx % 3 === 0 ? '1.85' : '1.25'}
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+                {b.idx % 3 === 0 && (
+                  <g>
+                    <circle
+                      cx={b.gx + b.curve * 1.4}
+                      cy={858 - b.gh}
+                      r={b.idx % 6 === 0 ? '3.6' : '3'}
+                      fill={b.idx % 6 === 0 ? '#6EA3C4' : b.idx % 9 === 0 ? '#EA9A91' : '#F1C24C'}
+                      opacity="0.96"
+                    />
+                    <circle
+                      cx={b.gx + b.curve * 1.4 + 2.4}
+                      cy={858 - b.gh - 1.4}
+                      r="1.95"
+                      fill={b.idx % 6 === 0 ? '#9BC5DF' : b.idx % 9 === 0 ? '#F7C4BC' : '#FAD97C'}
+                      opacity="0.9"
+                    />
+                    <circle
+                      cx={b.gx + b.curve * 1.4}
+                      cy={858 - b.gh}
+                      r="1.1"
+                      fill={b.idx % 6 === 0 ? '#FFF7DF' : '#C9783B'}
+                      opacity="0.92"
+                    />
+                  </g>
+                )}
+              </g>
+            ))}
 
-      {/* Painterly white daisies & blush wildflowers with layered petals, sunlit centers, and stem leaves */}
-      {daisies.map((d, idx) => (
-        <g
-          key={idx}
-          className={
-            d.sway === 'a'
-              ? 'animate-meadow-sway'
-              : d.sway === 'b'
-                ? 'animate-meadow-sway-slow'
-                : 'animate-meadow-sway-gentle'
-          }
-          style={{
-            transformOrigin: `${d.x}px 858px`,
-            animationDelay: `${(idx % 6) * 0.58}s`,
-          }}
-        >
-          <path
-            d={`M${d.x} 858 Q${d.x + (idx % 2 === 0 ? 6 : -6)} ${(d.y + 858) / 2} ${d.x} ${d.y}`}
-            fill="none"
-            stroke="#486130"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            opacity="0.88"
-          />
-          {/* Slender hand-drawn stem leaf pair */}
-          <path
-            d={`M${d.x + (idx % 2 === 0 ? 2.5 : -2.5)} ${d.y + (858 - d.y) * 0.45} Q${d.x + (idx % 2 === 0 ? 11 : -11)} ${d.y + (858 - d.y) * 0.36} ${d.x + (idx % 2 === 0 ? 14 : -14)} ${d.y + (858 - d.y) * 0.42}`}
-            fill="none"
-            stroke="#607E3E"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-            opacity="0.82"
-          />
-          {/* Soft warm mossy under-petal shadow for subtle foreground dimensionality */}
-          <circle cx={d.x + 1.2} cy={d.y + 1.6} r={d.r * 0.88} fill="#5C7440" opacity="0.28" />
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => {
-            const px = d.x + Math.cos((angle * Math.PI) / 180) * (d.r * 0.62);
-            const py = d.y + Math.sin((angle * Math.PI) / 180) * (d.r * 0.62);
-            return (
-              <ellipse
-                key={angle}
-                cx={px}
-                cy={py}
-                rx={d.r * 0.44}
-                ry={d.r * 0.26}
-                transform={`rotate(${angle} ${px} ${py})`}
-                fill={d.petal}
-                stroke="rgba(116, 100, 82, 0.24)"
-                strokeWidth="0.58"
-                opacity="0.98"
-              />
-            );
-          })}
-          {/* Sunlit golden pollen ring + warm terracotta/ochre core */}
-          <circle cx={d.x} cy={d.y} r={d.r * 0.42} fill="#F4C75C" opacity="0.72" />
-          <circle cx={d.x} cy={d.y} r={d.r * 0.33} fill={d.c} />
-          <circle cx={d.x - d.r * 0.1} cy={d.y - d.r * 0.1} r={d.r * 0.13} fill="#FFE9AD" opacity="0.82" />
-        </g>
-      ))}
+            {/* Painterly white daisies & blush wildflowers with layered petals, sunlit centers, and stem leaves */}
+            {flowers.map((d, idx) => (
+              <g key={`d-${d.x}`}>
+                <path
+                  d={`M${d.x} 858 Q${d.x + (idx % 2 === 0 ? 6 : -6)} ${(d.y + 858) / 2} ${d.x} ${d.y}`}
+                  fill="none"
+                  stroke="#486130"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+                <path
+                  d={`M${d.x + (idx % 2 === 0 ? 2.5 : -2.5)} ${d.y + (858 - d.y) * 0.45} Q${d.x + (idx % 2 === 0 ? 11 : -11)} ${d.y + (858 - d.y) * 0.36} ${d.x + (idx % 2 === 0 ? 14 : -14)} ${d.y + (858 - d.y) * 0.42}`}
+                  fill="none"
+                  stroke="#607E3E"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                  opacity="0.82"
+                />
+                <circle cx={d.x + 1.2} cy={d.y + 1.6} r={d.r * 0.88} fill="#5C7440" opacity="0.28" />
+                {DAISY_PETAL_ANGLES.map((angle) => {
+                  const px = d.x + Math.cos((angle * Math.PI) / 180) * (d.r * 0.62);
+                  const py = d.y + Math.sin((angle * Math.PI) / 180) * (d.r * 0.62);
+                  return (
+                    <ellipse
+                      key={angle}
+                      cx={px}
+                      cy={py}
+                      rx={d.r * 0.44}
+                      ry={d.r * 0.26}
+                      transform={`rotate(${angle} ${px} ${py})`}
+                      fill={d.petal}
+                      stroke="rgba(116, 100, 82, 0.24)"
+                      strokeWidth="0.58"
+                      opacity="0.98"
+                    />
+                  );
+                })}
+                <circle cx={d.x} cy={d.y} r={d.r * 0.42} fill="#F4C75C" opacity="0.72" />
+                <circle cx={d.x} cy={d.y} r={d.r * 0.33} fill={d.c} />
+                <circle cx={d.x - d.r * 0.1} cy={d.y - d.r * 0.1} r={d.r * 0.13} fill="#FFE9AD" opacity="0.82" />
+              </g>
+            ))}
+          </g>
+        );
+      })}
     </g>
   );
-};
+});
+WildflowerMeadowLayer.displayName = 'WildflowerMeadowLayer';
 
 /**
  * Delicate hand-drawn botanical meadow sprig accent connecting sections into one painted world.
  */
-export const StorybookSprigDivider: React.FC<{ className?: string }> = ({ className = '' }) => (
+export const StorybookSprigDivider: React.FC<{ className?: string }> = React.memo(({ className = '' }) => (
   <svg
     viewBox="0 0 280 34"
     className={className}
@@ -811,12 +860,13 @@ export const StorybookSprigDivider: React.FC<{ className?: string }> = ({ classN
     <circle cx="94" cy="11" r="2.6" fill="#FAF4EC" opacity="0.9" />
     <circle cx="186" cy="10" r="2.6" fill="#FAF4EC" opacity="0.9" />
   </svg>
-);
+));
+StorybookSprigDivider.displayName = 'StorybookSprigDivider';
 
 /**
  * Hand-drawn wooden meadow signpost used naturally in Self-Reflection.
  */
-export const MeadowSignpost: React.FC<{ label?: string; className?: string }> = ({
+export const MeadowSignpost: React.FC<{ label?: string; className?: string }> = React.memo(({
   label = 'A quiet check-in',
   className = '',
 }) => (
@@ -854,4 +904,5 @@ export const MeadowSignpost: React.FC<{ label?: string; className?: string }> = 
       </text>
     </g>
   </svg>
-);
+));
+MeadowSignpost.displayName = 'MeadowSignpost';
