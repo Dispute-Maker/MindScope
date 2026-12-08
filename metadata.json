@@ -1,0 +1,6 @@
+{
+  "name": "MindScope",
+  "description": "A hand-painted, story-driven mental wellness journey of calm exploration, mindful breathing beneath a flowering tree, and personalized self-reflection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

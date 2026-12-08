@@ -1,0 +1,1278 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-hand: "Caveat", Georgia, cursive;
+
+  --color-paper: #f7f3ea;
+  --color-cream: #fbf9f4;
+  --color-ink: #332b25;
+  --color-ink-soft: #5c5047;
+  --color-ink-muted: #7e7166;
+  --color-meadow: #9ead7d;
+  --color-meadow-deep: #62724c;
+  --color-blossom: #e8c3be;
+  --color-rose: #c78681;
+  --color-rose-deep: #9c5b57;
+  --color-sky: #d5e3e8;
+  --color-lavender: #ccc4da;
+  --color-sunlight: #f3e2b3;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  .font-handwritten {
+    font-family: var(--font-hand);
+  }
+
+  *:focus-visible {
+    outline: 2px dashed #9c5b57;
+    outline-offset: 3px;
+    border-radius: 9px 6px 10px 7px / 7px 10px 6px 9px;
+  }
+}
+
+/* Delicate hand-painted cold-press watercolor paper grain */
+.watercolor-paper-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paperNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paperNoise)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+}
+
+/* ================================================================
+   GLOBAL HAND-DRAWN SCRIBBLE STORYBOOK UI DESIGN SYSTEM
+   Warm watercolor paper, organic varied silhouettes, delicate double-ink
+   pencil strokes, and playful yet restrained illustrated interactions.
+   ================================================================ */
+
+:root {
+  --sketch-ink: rgba(74, 60, 48, 0.42);
+  --sketch-ink-strong: rgba(62, 50, 40, 0.62);
+  --sketch-ink-soft: rgba(86, 71, 58, 0.22);
+  --sketch-sage-ink: rgba(72, 87, 55, 0.58);
+  --sketch-rose-ink: rgba(156, 91, 87, 0.56);
+  --sketch-paper-top: rgba(252, 249, 242, 0.94);
+  --sketch-paper-bottom: rgba(246, 239, 227, 0.91);
+  --sketch-shadow-sm: 2px 3px 0 rgba(74, 60, 48, 0.13);
+  --sketch-shadow-md: 3px 5px 0 rgba(74, 60, 48, 0.11);
+  --sketch-paper-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.06'/%3E%3C/svg%3E");
+}
+
+/* Primary hand-deckled watercolor folio surface (Assessment & Reflection pages) */
+.storybook-sheet {
+  position: relative;
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, var(--sketch-paper-top) 0%, var(--sketch-paper-bottom) 100%);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  border: 1px solid rgba(86, 71, 58, 0.12);
+  border-radius: 22px 15px 25px 17px / 16px 24px 15px 21px;
+  box-shadow:
+    3.5px 5.5px 0 rgba(78, 64, 52, 0.09),
+    0 20px 42px -24px rgba(64, 51, 40, 0.22);
+}
+
+/* Compact hand-inked parchment note card (Breathing controls & floating mini-bar) */
+.storybook-note-card {
+  position: relative;
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(252, 249, 242, 0.93) 0%, rgba(246, 240, 228, 0.9) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(86, 71, 58, 0.12);
+  border-radius: 17px 12px 19px 14px / 13px 18px 12px 16px;
+  box-shadow:
+    2.5px 4px 0 rgba(78, 64, 52, 0.11),
+    0 12px 26px -16px rgba(61, 51, 44, 0.22);
+}
+
+/* Varied organic journal sub-cards so adjacent cards never look repetitive */
+.storybook-card {
+  position: relative;
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(253, 251, 246, 0.92) 0%, rgba(248, 243, 234, 0.88) 100%);
+  border: 1.4px solid rgba(86, 71, 58, 0.26);
+  box-shadow: 2px 3px 0 rgba(78, 64, 52, 0.08);
+}
+
+.storybook-card::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1.5px -1.5px -2px;
+  pointer-events: none;
+  border: 1px solid rgba(86, 71, 58, 0.14);
+  border-radius: inherit;
+  transform: rotate(-0.35deg);
+}
+
+.storybook-card-a {
+  border-radius: 18px 11px 20px 13px / 12px 19px 11px 17px;
+}
+
+.storybook-card-b {
+  border-radius: 12px 19px 13px 18px / 17px 11px 19px 12px;
+}
+
+.storybook-card-c {
+  border-radius: 16px 14px 12px 21px / 15px 17px 20px 11px;
+}
+
+.storybook-card-d {
+  border-radius: 13px 17px 19px 11px / 18px 12px 13px 19px;
+}
+
+.storybook-card-sage {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(243, 246, 236, 0.92) 0%, rgba(236, 241, 227, 0.88) 100%);
+  border-color: rgba(94, 111, 73, 0.34);
+  box-shadow: 2px 3px 0 rgba(94, 111, 73, 0.1);
+}
+
+.storybook-card-sage::after {
+  border-color: rgba(94, 111, 73, 0.18);
+  transform: rotate(0.35deg);
+}
+
+.storybook-card-rose {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(251, 243, 240, 0.96) 0%, rgba(248, 236, 232, 0.94) 100%);
+  border-color: rgba(156, 91, 87, 0.44);
+  box-shadow: 2.5px 3.5px 0 rgba(156, 91, 87, 0.13);
+}
+
+.storybook-card-rose::after {
+  border-color: rgba(156, 91, 87, 0.22);
+  transform: rotate(-0.3deg);
+}
+
+/* Hand-drawn navigation link with delicate wavy pencil underline on hover/focus */
+.nav-scribble-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-bottom: 3px;
+  transition: color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-scribble-link::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: -2px;
+  height: 6px;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 7' preserveAspectRatio='none'%3E%3Cpath d='M 1 4.5 C 18 1.8, 44 6.2, 67 2.8' fill='none' stroke='%239c5b57' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E");
+  opacity: 0;
+  transform: scaleX(0.45) translateY(1px);
+  transform-origin: left center;
+  transition:
+    opacity 200ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.nav-scribble-link:hover,
+.nav-scribble-link:focus-visible {
+  color: #2c241e;
+  transform: translate3d(0, -0.5px, 0);
+}
+
+.nav-scribble-link:hover::after,
+.nav-scribble-link:focus-visible::after {
+  opacity: 0.78;
+  transform: scaleX(1) translateY(0);
+}
+
+/* Hand-drawn organic scribble button base + irregular shape variants */
+.btn-storybook {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 17px 10px 19px 11px / 11px 17px 10px 16px;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+/* Subtle secondary hand-inked overstroke that shifts organically on hover */
+.btn-storybook::after {
+  content: "";
+  position: absolute;
+  inset: -2.5px -2px -2px -2.5px;
+  pointer-events: none;
+  border-radius: 12px 19px 11px 18px / 16px 10px 18px 11px;
+  border: 1.15px solid currentColor;
+  opacity: 0.24;
+  transform: rotate(-0.65deg);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.btn-shape-a {
+  border-radius: 18px 9px 20px 12px / 10px 18px 11px 17px;
+}
+.btn-shape-a::after {
+  border-radius: 11px 20px 10px 18px / 17px 10px 18px 11px;
+  transform: rotate(-0.7deg);
+}
+
+.btn-shape-b {
+  border-radius: 11px 19px 12px 18px / 17px 11px 18px 10px;
+}
+.btn-shape-b::after {
+  border-radius: 19px 10px 18px 11px / 10px 17px 11px 19px;
+  transform: rotate(0.65deg);
+}
+
+.btn-shape-c {
+  border-radius: 14px 16px 10px 19px / 15px 12px 18px 11px;
+}
+.btn-shape-c::after {
+  border-radius: 16px 12px 18px 10px / 11px 17px 12px 16px;
+  transform: rotate(-0.5deg);
+}
+
+.btn-storybook:hover:not(:disabled) {
+  transform: translate3d(0, -1.5px, 0) rotate(-0.4deg);
+}
+
+.btn-storybook.btn-shape-b:hover:not(:disabled) {
+  transform: translate3d(0, -1.5px, 0) rotate(0.4deg);
+}
+
+.btn-storybook:hover:not(:disabled)::after {
+  opacity: 0.42;
+  transform: rotate(0.55deg) scale(1.015, 1.03);
+}
+
+.btn-storybook.btn-shape-b:hover:not(:disabled)::after {
+  transform: rotate(-0.55deg) scale(1.015, 1.03);
+}
+
+.btn-storybook:active:not(:disabled) {
+  transform: translate3d(1px, 1.5px, 0) rotate(0.15deg);
+}
+
+.btn-storybook:active:not(:disabled)::after {
+  opacity: 0.48;
+  transform: rotate(0deg);
+}
+
+.btn-storybook:disabled {
+  opacity: 0.54;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-storybook:disabled::after {
+  opacity: 0.14;
+}
+
+.btn-storybook-primary {
+  background-color: #3d332c;
+  color: #fbf9f4;
+  border: 1.5px solid #261f1a;
+  box-shadow: 2.5px 3.5px 0 rgba(45, 37, 32, 0.25);
+}
+.btn-storybook-primary::after {
+  border-color: rgba(45, 37, 32, 0.58);
+  opacity: 0.46;
+}
+.btn-storybook-primary:hover:not(:disabled) {
+  background-color: #2f2620;
+  box-shadow: 3px 4.5px 0 rgba(45, 37, 32, 0.3);
+}
+.btn-storybook-primary:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(45, 37, 32, 0.28);
+}
+
+.btn-storybook-sage {
+  background-color: #5e6f49;
+  color: #fbf9f4;
+  border: 1.5px solid #445233;
+  box-shadow: 2px 3px 0 rgba(68, 82, 51, 0.25);
+}
+.btn-storybook-sage::after {
+  border-color: rgba(68, 82, 51, 0.56);
+  opacity: 0.45;
+}
+.btn-storybook-sage:hover:not(:disabled) {
+  background-color: #50603d;
+  box-shadow: 2.5px 4px 0 rgba(68, 82, 51, 0.3);
+}
+.btn-storybook-sage:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(68, 82, 51, 0.26);
+}
+
+.btn-storybook-rose {
+  background-color: #9c5b57;
+  color: #fbf9f4;
+  border: 1.5px solid #79423f;
+  box-shadow: 2px 3px 0 rgba(121, 66, 63, 0.25);
+}
+.btn-storybook-rose::after {
+  border-color: rgba(121, 66, 63, 0.55);
+  opacity: 0.45;
+}
+.btn-storybook-rose:hover:not(:disabled) {
+  background-color: #884d49;
+  box-shadow: 2.5px 4px 0 rgba(121, 66, 63, 0.3);
+}
+.btn-storybook-rose:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(121, 66, 63, 0.26);
+}
+
+.btn-storybook-secondary {
+  background-color: rgba(251, 247, 239, 0.92);
+  color: #6b3834;
+  border: 1.5px solid rgba(156, 91, 87, 0.56);
+  box-shadow: 2px 3px 0 rgba(130, 82, 78, 0.18);
+}
+.btn-storybook-secondary::after {
+  border-color: rgba(156, 91, 87, 0.45);
+  opacity: 0.42;
+}
+.btn-storybook-secondary:hover:not(:disabled) {
+  background-color: rgba(246, 234, 231, 0.96);
+  border-color: rgba(156, 91, 87, 0.78);
+  color: #572b28;
+  box-shadow: 2.5px 4px 0 rgba(130, 82, 78, 0.23);
+}
+.btn-storybook-secondary:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(130, 82, 78, 0.2);
+}
+
+.btn-storybook-secondary-active {
+  background-color: rgba(244, 228, 224, 0.96);
+  color: #5d2e2b;
+  border: 1.5px solid rgba(156, 91, 87, 0.74);
+  box-shadow: 1.5px 2px 0 rgba(130, 82, 78, 0.22);
+}
+.btn-storybook-secondary-active::after {
+  border-color: rgba(156, 91, 87, 0.52);
+  opacity: 0.5;
+}
+
+.btn-storybook-ink {
+  background-color: rgba(251, 247, 239, 0.9);
+  color: #4a3e36;
+  border: 1.45px solid rgba(86, 71, 58, 0.42);
+  box-shadow: 2px 2.5px 0 rgba(86, 71, 58, 0.14);
+}
+.btn-storybook-ink::after {
+  border-color: rgba(86, 71, 58, 0.34);
+  opacity: 0.38;
+}
+.btn-storybook-ink:hover:not(:disabled) {
+  background-color: #f1e9db;
+  border-color: rgba(86, 71, 58, 0.62);
+  color: #2f2620;
+  box-shadow: 2.5px 3.5px 0 rgba(86, 71, 58, 0.18);
+}
+
+.btn-storybook-ghost {
+  background-color: transparent;
+  color: #584c43;
+  border: 1.3px dashed transparent;
+}
+.btn-storybook-ghost::after {
+  border-color: rgba(86, 71, 58, 0.26);
+  opacity: 0;
+}
+.btn-storybook-ghost:hover:not(:disabled) {
+  background-color: rgba(235, 227, 212, 0.72);
+  border-color: rgba(86, 71, 58, 0.32);
+  color: #2f2620;
+}
+.btn-storybook-ghost:hover:not(:disabled)::after {
+  opacity: 0.28;
+}
+
+/* Bespoke MindScope navbar storybook buttons (warm parchment, soft meadow & blossom ink) */
+.btn-storybook-brand {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(253, 250, 243, 0.94) 0%, rgba(246, 239, 226, 0.9) 100%);
+  color: #332b25;
+  border: 1.4px solid rgba(92, 77, 65, 0.34);
+  box-shadow: 2px 2.5px 0 rgba(78, 64, 52, 0.13);
+}
+.btn-storybook-brand::after {
+  border-color: rgba(94, 111, 73, 0.36);
+  opacity: 0.38;
+}
+.btn-storybook-brand:hover:not(:disabled) {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(255, 252, 247, 0.98) 0%, rgba(245, 238, 224, 0.96) 100%);
+  border-color: rgba(94, 111, 73, 0.56);
+  color: #241d19;
+  box-shadow: 2.5px 3.5px 0 rgba(78, 64, 52, 0.17);
+}
+.btn-storybook-brand:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(78, 64, 52, 0.16);
+}
+
+.btn-storybook-nav-cream {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(253, 251, 246, 0.92) 0%, rgba(244, 242, 231, 0.9) 100%);
+  color: #3b462d;
+  border: 1.45px solid rgba(94, 111, 73, 0.48);
+  box-shadow: 2px 2.5px 0 rgba(72, 87, 55, 0.15);
+}
+.btn-storybook-nav-cream::after {
+  border-color: rgba(94, 111, 73, 0.4);
+  opacity: 0.38;
+}
+.btn-storybook-nav-cream:hover:not(:disabled) {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(242, 246, 233, 0.98) 0%, rgba(233, 240, 221, 0.95) 100%);
+  border-color: rgba(78, 94, 59, 0.72);
+  color: #2d3820;
+  box-shadow: 2.5px 3.5px 0 rgba(72, 87, 55, 0.21);
+}
+.btn-storybook-nav-cream:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(72, 87, 55, 0.18);
+}
+
+.btn-storybook-nav-sage-active {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(233, 241, 220, 0.98) 0%, rgba(223, 233, 207, 0.96) 100%);
+  color: #2f3b21;
+  border: 1.5px solid rgba(78, 94, 59, 0.76);
+  box-shadow: 1.5px 2px 0 rgba(72, 87, 55, 0.22);
+}
+.btn-storybook-nav-sage-active::after {
+  border-color: rgba(78, 94, 59, 0.54);
+  opacity: 0.5;
+}
+
+.btn-storybook-nav-blush {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(253, 249, 245, 0.93) 0%, rgba(248, 239, 234, 0.9) 100%);
+  color: #6b3834;
+  border: 1.45px solid rgba(156, 91, 87, 0.48);
+  box-shadow: 2px 2.5px 0 rgba(130, 82, 78, 0.15);
+}
+.btn-storybook-nav-blush::after {
+  border-color: rgba(156, 91, 87, 0.4);
+  opacity: 0.38;
+}
+.btn-storybook-nav-blush:hover:not(:disabled) {
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(249, 239, 235, 0.98) 0%, rgba(244, 230, 225, 0.95) 100%);
+  border-color: rgba(156, 91, 87, 0.74);
+  color: #552926;
+  box-shadow: 2.5px 3.5px 0 rgba(130, 82, 78, 0.21);
+}
+.btn-storybook-nav-blush:active:not(:disabled) {
+  box-shadow: 1px 1.5px 0 rgba(130, 82, 78, 0.18);
+}
+
+/* Hand-drawn interactive option rows with natural silhouette variety */
+.storybook-option {
+  position: relative;
+  border-radius: 16px 10px 18px 12px / 11px 16px 10px 15px;
+  border-width: 1.45px;
+  transition:
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 170ms ease,
+    border-color 170ms ease,
+    box-shadow 170ms ease;
+}
+
+.storybook-option::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1.5px -1.5px -2px;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid rgba(86, 71, 58, 0.14);
+  transform: rotate(-0.28deg);
+  opacity: 0.55;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 170ms ease,
+    opacity 170ms ease;
+}
+
+.storybook-option-a {
+  border-radius: 17px 10px 19px 12px / 11px 17px 10px 16px;
+}
+.storybook-option-b {
+  border-radius: 11px 18px 12px 17px / 16px 11px 17px 10px;
+}
+.storybook-option-b::after {
+  transform: rotate(0.26deg);
+}
+.storybook-option-c {
+  border-radius: 15px 13px 11px 19px / 14px 12px 17px 11px;
+}
+
+.storybook-option:hover {
+  transform: translate3d(0, -1.5px, 0) rotate(-0.18deg);
+}
+.storybook-option-b:hover {
+  transform: translate3d(0, -1.5px, 0) rotate(0.18deg);
+}
+.storybook-option:hover::after {
+  opacity: 0.85;
+  transform: rotate(0.22deg);
+}
+.storybook-option:active {
+  transform: translate3d(0.5px, 1px, 0);
+}
+
+/* Hand-sketched paper form fields */
+.storybook-input {
+  border-radius: 14px 10px 16px 11px / 11px 14px 10px 13px;
+  border: 1.5px solid rgba(86, 71, 58, 0.38);
+  background-image:
+    var(--sketch-paper-grain),
+    linear-gradient(180deg, rgba(254, 252, 248, 0.96) 0%, rgba(250, 246, 238, 0.94) 100%);
+  box-shadow:
+    inset 1.5px 2px 0 rgba(86, 71, 58, 0.06),
+    1.5px 2px 0 rgba(86, 71, 58, 0.08);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.storybook-input:hover {
+  border-color: rgba(86, 71, 58, 0.56);
+}
+
+.storybook-input:focus {
+  border-color: #5e6f49;
+  outline: none;
+  box-shadow:
+    0 0 0 2.5px rgba(94, 111, 73, 0.2),
+    2px 3px 0 rgba(94, 111, 73, 0.14);
+}
+
+/* Custom hand-sketched checkbox visual */
+.storybook-checkbox-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px 5px 8px 6px / 6px 8px 5px 7px;
+  border: 1.6px solid rgba(86, 71, 58, 0.54);
+  background-color: #fdfbf6;
+  color: transparent;
+  box-shadow: 1.5px 2px 0 rgba(86, 71, 58, 0.12);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms ease;
+}
+
+.storybook-checkbox-box-checked {
+  border-color: #2f6b3c;
+  background-color: #3d8b4f;
+  color: #ffffff;
+  box-shadow: 1.5px 2px 0 rgba(47, 107, 60, 0.28);
+  transform: scale(1.04);
+}
+
+/* Hand-sketched stepping stones & progress troughs */
+.storybook-stone {
+  border-radius: 7px 4px 8px 5px / 5px 7px 4px 6px;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    opacity 180ms ease;
+}
+
+.storybook-stone:nth-child(even) {
+  border-radius: 4px 8px 5px 7px / 7px 4px 6px 5px;
+}
+
+.storybook-progress-track {
+  position: relative;
+  border-radius: 9px 6px 10px 7px / 6px 9px 7px 8px;
+  border: 1.35px solid rgba(86, 71, 58, 0.32);
+  background-color: rgba(234, 226, 211, 0.85);
+  box-shadow: inset 1px 1.5px 0 rgba(86, 71, 58, 0.08);
+}
+
+/* Hand-drawn compact audio toggle states (no generic pills or circles) */
+.btn-storybook-chip-on {
+  background-color: rgba(235, 241, 224, 0.94);
+  color: #3f4f2e;
+  border: 1.4px solid rgba(94, 111, 73, 0.56);
+  box-shadow: 1.5px 2px 0 rgba(72, 87, 55, 0.16);
+}
+.btn-storybook-chip-on::after {
+  border-color: rgba(94, 111, 73, 0.44);
+  opacity: 0.42;
+}
+.btn-storybook-chip-on:hover:not(:disabled) {
+  background-color: rgba(226, 235, 211, 0.98);
+  border-color: rgba(78, 94, 59, 0.72);
+  color: #2f3d21;
+}
+
+.btn-storybook-chip-off {
+  background-color: rgba(248, 243, 234, 0.72);
+  color: #7c6f63;
+  border: 1.35px dashed rgba(98, 84, 72, 0.38);
+  box-shadow: 1px 1.5px 0 rgba(86, 71, 58, 0.08);
+}
+.btn-storybook-chip-off::after {
+  border-color: rgba(98, 84, 72, 0.24);
+  opacity: 0.22;
+}
+.btn-storybook-chip-off:hover:not(:disabled) {
+  background-color: rgba(242, 235, 223, 0.92);
+  border-color: rgba(98, 84, 72, 0.56);
+  color: #4b3f36;
+}
+
+/* Hand-drawn parchment ink volume slider with organic pebble thumb */
+.storybook-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 9px;
+  cursor: pointer;
+  border-radius: 8px 5px 9px 6px / 5px 8px 6px 7px;
+  border: 1.3px solid rgba(86, 71, 58, 0.36);
+  background: linear-gradient(
+    90deg,
+    rgba(94, 111, 73, 0.72) 0%,
+    rgba(94, 111, 73, 0.72) var(--vol-pct, 78%),
+    rgba(234, 226, 211, 0.88) var(--vol-pct, 78%),
+    rgba(234, 226, 211, 0.88) 100%
+  );
+  box-shadow: inset 1px 1px 0 rgba(86, 71, 58, 0.08);
+  transition: border-color 160ms ease, opacity 160ms ease;
+}
+
+.storybook-volume-slider:hover {
+  border-color: rgba(74, 60, 48, 0.56);
+}
+
+.storybook-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 15px;
+  background-color: #fbf8f1;
+  border: 1.6px solid #4d5d3b;
+  border-radius: 6px 4px 7px 5px / 5px 7px 4px 6px;
+  box-shadow: 1.5px 2px 0 rgba(68, 82, 51, 0.24);
+  transform: rotate(-3deg);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
+}
+
+.storybook-volume-slider:hover::-webkit-slider-thumb {
+  background-color: #f3f6ea;
+  transform: scale(1.08) rotate(2deg);
+}
+
+.storybook-volume-slider::-moz-range-thumb {
+  width: 17px;
+  height: 15px;
+  background-color: #fbf8f1;
+  border: 1.6px solid #4d5d3b;
+  border-radius: 6px 4px 7px 5px / 5px 7px 4px 6px;
+  box-shadow: 1.5px 2px 0 rgba(68, 82, 51, 0.24);
+  transform: rotate(-3deg);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
+}
+
+.storybook-volume-slider:hover::-moz-range-thumb {
+  background-color: #f3f6ea;
+  transform: scale(1.08) rotate(2deg);
+}
+
+
+/* ================================================================
+   LIVING STORYBOOK EXPRESSIVE CSS ANIMATIONS (GPU transform/opacity)
+   ================================================================ */
+
+@keyframes meadowSway {
+  0%, 100% {
+    transform: rotate(-2.2deg);
+  }
+  48% {
+    transform: rotate(2.6deg);
+  }
+}
+
+@keyframes meadowSwaySlow {
+  0%, 100% {
+    transform: rotate(1.7deg);
+  }
+  52% {
+    transform: rotate(-2.0deg);
+  }
+}
+
+@keyframes meadowSwayGentle {
+  0%, 100% {
+    transform: rotate(-1.2deg);
+  }
+  45% {
+    transform: rotate(1.6deg);
+  }
+  75% {
+    transform: rotate(0.4deg);
+  }
+}
+
+@keyframes treeCrownSway {
+  0%, 100% {
+    transform: rotate(-1.1deg) translate3d(0, 0, 0);
+  }
+  45% {
+    transform: rotate(1.35deg) translate3d(2px, 0, 0);
+  }
+  72% {
+    transform: rotate(0.3deg) translate3d(0.5px, 0, 0);
+  }
+}
+
+@keyframes treeCrownSwayAlt {
+  0%, 100% {
+    transform: rotate(1.0deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(-1.25deg) translate3d(-2px, 0, 0);
+  }
+}
+
+@keyframes cloudDrift {
+  0% {
+    transform: translate3d(-160px, 0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.78;
+  }
+  92% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(1620px, -10px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes ambientSunlight {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.74;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.94;
+  }
+}
+
+@keyframes birdGlideArc {
+  0% {
+    transform: translate3d(-90px, 26px, 0) scale(0.86);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.68;
+  }
+  32% {
+    transform: translate3d(420px, -22px, 0) scale(0.95);
+    opacity: 0.72;
+  }
+  65% {
+    transform: translate3d(980px, 8px, 0) scale(0.88);
+    opacity: 0.65;
+  }
+  92% {
+    opacity: 0.52;
+  }
+  100% {
+    transform: translate3d(1560px, -36px, 0) scale(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes birdGlideArcReverse {
+  0% {
+    transform: translate3d(1540px, 14px, 0) scale(-0.78, 0.78);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.58;
+  }
+  45% {
+    transform: translate3d(880px, -26px, 0) scale(-0.85, 0.85);
+    opacity: 0.64;
+  }
+  88% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-100px, 12px, 0) scale(-0.76, 0.76);
+    opacity: 0;
+  }
+}
+
+@keyframes birdWingBeat {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  35% {
+    transform: scaleY(-0.55);
+  }
+  62% {
+    transform: scaleY(0.85);
+  }
+}
+
+@keyframes petalDrift {
+  0% {
+    transform: translate3d(0, -6vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.82;
+  }
+  35% {
+    transform: translate3d(36px, 32vh, 0) rotate(88deg);
+    opacity: 0.78;
+  }
+  68% {
+    transform: translate3d(-14px, 68vh, 0) rotate(172deg);
+    opacity: 0.7;
+  }
+  90% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(54px, 102vh, 0) rotate(255deg);
+    opacity: 0;
+  }
+}
+
+@keyframes petalDriftLeft {
+  0% {
+    transform: translate3d(0, -6vh, 0) rotate(15deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.76;
+  }
+  40% {
+    transform: translate3d(-44px, 38vh, 0) rotate(-75deg);
+    opacity: 0.74;
+  }
+  74% {
+    transform: translate3d(12px, 74vh, 0) rotate(-155deg);
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(-38px, 102vh, 0) rotate(-230deg);
+    opacity: 0;
+  }
+}
+
+@keyframes moteFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.22;
+  }
+  35% {
+    transform: translate3d(14px, -18px, 0) scale(1.15);
+    opacity: 0.68;
+  }
+  70% {
+    transform: translate3d(-10px, -28px, 0) scale(1);
+    opacity: 0.48;
+  }
+}
+
+@keyframes chimneySmoke {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.46;
+  }
+  65% {
+    transform: translate3d(14px, -26px, 0) scale(1.25);
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(28px, -48px, 0) scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes wingFlutter {
+  0%, 100% {
+    transform: scaleX(1) scaleY(1);
+  }
+  45% {
+    transform: scaleX(0.24) scaleY(1.05);
+  }
+  70% {
+    transform: scaleX(0.88) scaleY(1.01);
+  }
+}
+
+@keyframes wingFlutterGlide {
+  0%, 100% {
+    transform: scaleX(1) scaleY(1);
+  }
+  30% {
+    transform: scaleX(0.32) scaleY(1.04);
+  }
+  58% {
+    transform: scaleX(0.95) scaleY(1);
+  }
+  78% {
+    transform: scaleX(0.74) scaleY(1.02);
+  }
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+/* Organic puppy tail wag with natural warm rhythm and brief happy pauses */
+@keyframes tailWagOrganic {
+  0%, 12%, 100% {
+    transform: rotate(-5deg);
+  }
+  20% {
+    transform: rotate(15deg);
+  }
+  28% {
+    transform: rotate(-11deg);
+  }
+  36% {
+    transform: rotate(14deg);
+  }
+  44% {
+    transform: rotate(-8deg);
+  }
+  54% {
+    transform: rotate(6deg);
+  }
+  70% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes earPerk {
+  0%, 74%, 100% {
+    transform: rotate(0deg);
+  }
+  80% {
+    transform: rotate(-8.5deg);
+  }
+  87% {
+    transform: rotate(2.5deg);
+  }
+  93% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes puppyHeadTilt {
+  0%, 18%, 100% {
+    transform: rotate(0deg);
+  }
+  36%, 54% {
+    transform: rotate(-5.5deg);
+  }
+  72%, 82% {
+    transform: rotate(3.2deg);
+  }
+}
+
+@keyframes girlHairSway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  42% {
+    transform: rotate(2.4deg);
+  }
+  76% {
+    transform: rotate(-1.3deg);
+  }
+}
+
+@keyframes girlHeadSway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  38% {
+    transform: rotate(-1.8deg);
+  }
+  74% {
+    transform: rotate(1.5deg);
+  }
+}
+
+@keyframes idleBreathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -1.5px, 0) scaleY(1.015);
+  }
+}
+
+@keyframes sleepBreathe {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1);
+  }
+  50% {
+    transform: scaleY(1.045) scaleX(1.015);
+  }
+}
+
+@keyframes countdownPop {
+  0% {
+    transform: scale(0.84);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes chatWindowEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes chatDotPulse {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0);
+  }
+  40% {
+    opacity: 1;
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+.animate-chat-dot {
+  animation: chatDotPulse 1.15s ease-in-out infinite;
+}
+
+.animate-meadow-sway {
+  animation: meadowSway 6.2s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-meadow-sway-slow {
+  animation: meadowSwaySlow 8.1s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-meadow-sway-gentle {
+  animation: meadowSwayGentle 9.6s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-tree-sway {
+  animation: treeCrownSway 8.8s ease-in-out infinite;
+}
+
+.animate-tree-sway-alt {
+  animation: treeCrownSwayAlt 10.6s ease-in-out infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloudDrift 68s linear infinite;
+}
+
+.animate-ambient-sunlight {
+  animation: ambientSunlight 14s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-bird-glide {
+  animation: birdGlideArc 24s ease-in-out infinite;
+}
+
+.animate-bird-glide-reverse {
+  animation: birdGlideArcReverse 30s ease-in-out infinite;
+}
+
+.animate-bird-wing {
+  animation: birdWingBeat 0.72s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-mote-float {
+  animation: moteFloat 9.5s ease-in-out infinite;
+}
+
+.animate-chimney-smoke {
+  animation: chimneySmoke 7.5s ease-out infinite;
+}
+
+.animate-wing-flutter {
+  animation: wingFlutter 0.42s ease-in-out infinite;
+  transform-origin: 21px 17px;
+}
+
+.animate-wing-flutter-glide {
+  animation: wingFlutterGlide 0.68s ease-in-out infinite;
+  transform-origin: 21px 17px;
+}
+
+.animate-gentle-float {
+  animation: gentleFloat 4.8s ease-in-out infinite;
+}
+
+.animate-tail-wag {
+  animation: tailWagOrganic 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 18% 82%;
+}
+
+.animate-ear-perk {
+  animation: earPerk 6.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 75% 80%;
+}
+
+.animate-puppy-head-tilt {
+  animation: puppyHeadTilt 8.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 55% 75%;
+}
+
+.animate-girl-hair-sway {
+  animation: girlHairSway 5.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 10%;
+}
+
+.animate-girl-head-sway {
+  animation: girlHeadSway 7.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+}
+
+.animate-idle-breathe {
+  animation: idleBreathe 4.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.animate-sleep-breathe {
+  animation: sleepBreathe 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+/* Pause nonessential CSS animations automatically when tab is hidden */
+.page-hidden * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-meadow-sway,
+  .animate-meadow-sway-slow,
+  .animate-meadow-sway-gentle,
+  .animate-tree-sway,
+  .animate-tree-sway-alt,
+  .animate-cloud-drift,
+  .animate-ambient-sunlight,
+  .animate-bird-glide,
+  .animate-bird-glide-reverse,
+  .animate-bird-wing,
+  .animate-mote-float,
+  .animate-chimney-smoke,
+  .animate-wing-flutter,
+  .animate-wing-flutter-glide,
+  .animate-gentle-float,
+  .animate-tail-wag,
+  .animate-ear-perk,
+  .animate-puppy-head-tilt,
+  .animate-girl-hair-sway,
+  .animate-girl-head-sway,
+  .animate-idle-breathe,
+  .animate-sleep-breathe,
+  .animate-chat-dot {
+    animation: none !important;
+  }
+  .btn-storybook:hover:not(:disabled),
+  .btn-storybook.btn-shape-b:hover:not(:disabled),
+  .btn-storybook:active:not(:disabled),
+  .storybook-option:hover,
+  .storybook-option-b:hover,
+  .storybook-option:active,
+  .nav-scribble-link:hover {
+    transform: none !important;
+  }
+  .btn-storybook:hover:not(:disabled)::after,
+  .btn-storybook.btn-shape-b:hover:not(:disabled)::after,
+  .storybook-option:hover::after {
+    transform: none !important;
+  }
+}

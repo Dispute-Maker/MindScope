@@ -1,0 +1,310 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Minus, RotateCcw, Send, X } from 'lucide-react';
+import type { CompanionChatController } from '../../hooks/useCompanionChat';
+import { StorybookGirl } from '../storybook/Characters';
+import { SketchDivider, SketchFrame } from '../ui/ScribbleChrome';
+
+interface CompanionChatWindowProps {
+  chat: CompanionChatController;
+  reducedMotion: boolean;
+}
+
+/**
+ * Floating MindScope Companion chat window crafted as a warm illustrated notebook sheet.
+ * - Desktop: comfortable floating bottom-right panel staying clear of the navbar.
+ * - Mobile: nearly full-screen responsive modal sheet with background scroll lock.
+ * - Preserves full conversation & sessionId when closed/minimized and reopened.
+ */
+export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.memo(
+  ({ chat, reducedMotion }) => {
+    const [draft, setDraft] = useState('');
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+    // Close on Escape key without destroying conversation history
+    useEffect(() => {
+      if (!chat.isOpen) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          chat.closeChat();
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [chat.isOpen, chat.closeChat]);
+
+    // Prevent background page scrolling on mobile viewports where chat acts as a modal
+    useEffect(() => {
+      if (!chat.isOpen) return;
+      const isMobile = window.matchMedia('(max-width: 639px)').matches;
+      if (!isMobile) return;
+
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }, [chat.isOpen]);
+
+    // Auto-focus message input gently when opened
+    useEffect(() => {
+      if (!chat.isOpen) return;
+      const timer = window.setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }, [chat.isOpen]);
+
+    // Auto-scroll smoothly to the latest message or typing indicator
+    useEffect(() => {
+      if (!chat.isOpen) return;
+      messagesEndRef.current?.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    }, [chat.isOpen, chat.messages, chat.isSending, chat.errorMessage, reducedMotion]);
+
+    // Auto-resize multiline textarea up to 4 comfortable lines
+    useEffect(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 108)}px`;
+    }, [draft]);
+
+    const handleSubmit = async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      const text = draft.trim();
+      if (!text || chat.isSending) return;
+      setDraft('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
+      await chat.sendMessage(text);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        void handleSubmit();
+      }
+    };
+
+    if (!chat.isOpen) return null;
+
+    const hasUserMessages = chat.messages.some((m) => m.role === 'user');
+
+    return (
+      <>
+        {/* Soft mobile backdrop overlay so full-height mobile modal feels calm & intentional */}
+        <div
+          aria-hidden="true"
+          onClick={chat.closeChat}
+          className="fixed inset-0 z-[55] bg-[#302E26]/28 backdrop-blur-[2px] sm:hidden"
+        />
+
+        <section
+          role="dialog"
+          aria-label="MindScope Companion chat"
+          aria-modal="false"
+          className="fixed inset-x-2.5 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] flex flex-col overflow-hidden rounded-[22px_15px_24px_16px/16px_22px_15px_20px] border-[1.5px] border-[#68794F]/38 bg-[#F3F0E6] text-[#302E26] shadow-[4px_6px_0_rgba(74,60,48,0.14),0_22px_48px_-20px_rgba(48,46,38,0.35)] sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[min(570px,calc(100dvh-6rem))] sm:w-[min(400px,calc(100vw-3rem))]"
+          style={{
+            backgroundImage:
+              'var(--sketch-paper-grain), linear-gradient(180deg, #FFFCF5 0%, #F3F0E6 100%)',
+            animation: reducedMotion
+              ? undefined
+              : 'chatWindowEnter 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <SketchFrame variant="folio" strokeColor="rgba(104, 121, 79, 0.34)" />
+
+          {/* Header */}
+          <header className="relative z-10 shrink-0 bg-[#E9EEDC]/78 px-4 pt-3.5 pb-3 backdrop-blur-xs">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
+                {/* Small framed portrait using the existing StorybookGirl illustration */}
+                <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[14px_10px_15px_11px/11px_14px_10px_13px] border-[1.4px] border-[#68794F]/45 bg-[#FFFCF5] shadow-[1.5px_2px_0_rgba(104,121,79,0.16)]">
+                  <div
+                    className="pointer-events-none absolute -top-1 left-1/2 w-[56px] -translate-x-1/2"
+                    aria-hidden="true"
+                  >
+                    <StorybookGirl pose="curious" facing="left" reducedMotion />
+                  </div>
+                  {/* Show a subtle status dot ONLY when live connection status is actually known */}
+                  {chat.connectionState === 'connected' && (
+                    <span
+                      title="Connected"
+                      aria-label="Connected"
+                      className="absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-[#FFFCF5] bg-[#68794F]"
+                    />
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  <h2 className="font-editorial truncate text-[17px] font-medium leading-tight text-[#302E26]">
+                    MindScope Companion
+                  </h2>
+                  <p className="mt-0.5 truncate text-xs text-[#5c5749]">
+                    A quiet space to talk. 🌿
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {hasUserMessages && (
+                  <button
+                    type="button"
+                    onClick={chat.startNewConversation}
+                    aria-label="Start a new conversation"
+                    title="New conversation"
+                    className="btn-storybook btn-storybook-ghost btn-shape-c h-8 w-8 text-[#5c5749]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={chat.closeChat}
+                  aria-label="Minimize chat"
+                  title="Minimize"
+                  className="btn-storybook btn-storybook-ghost btn-shape-a hidden h-8 w-8 text-[#5c5749] sm:inline-flex"
+                >
+                  <Minus className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={chat.closeChat}
+                  aria-label="Close chat"
+                  title="Close"
+                  className="btn-storybook btn-storybook-ghost btn-shape-b h-8 w-8 text-[#5c5749]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-2.5 -mb-3" aria-hidden="true">
+              <SketchDivider color="rgba(104, 121, 79, 0.28)" />
+            </div>
+          </header>
+
+          {/* Scrollable Message Thread */}
+          <div
+            className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4"
+            aria-live="polite"
+          >
+            {chat.messages.map((msg) => {
+              const isUser = msg.role === 'user';
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[84%] px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${
+                      isUser
+                        ? 'rounded-[16px_11px_5px_16px/13px_14px_6px_15px] border border-[#52623d]/45 bg-[#68794F] text-[#FFFCF5] shadow-[1.5px_2px_0_rgba(74,90,54,0.18)]'
+                        : 'rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#FFFCF5] text-[#302E26] shadow-[1.5px_2px_0_rgba(74,60,48,0.08)]'
+                    } ${msg.failed ? 'opacity-80' : ''}`}
+                  >
+                    {msg.content}
+                  </div>
+
+                  {msg.failed && (
+                    <button
+                      type="button"
+                      onClick={() => void chat.retryMessage(msg.id)}
+                      disabled={chat.isSending}
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#8c4f4a] underline decoration-[#D8A6A0] underline-offset-2 hover:text-[#6e3834] disabled:opacity-50"
+                    >
+                      Not delivered · Tap to retry
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Typing indicator while awaiting real AI Agent response */}
+            {chat.isSending && (
+              <div className="flex items-start" aria-label="MindScope Companion is typing">
+                <div className="inline-flex items-center gap-1.5 rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#E9EEDC]/80 px-3.5 py-2.5 shadow-[1.5px_2px_0_rgba(74,60,48,0.06)]">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
+                      reducedMotion ? '' : 'animate-chat-dot'
+                    }`}
+                  />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
+                      reducedMotion ? '' : 'animate-chat-dot'
+                    }`}
+                    style={reducedMotion ? undefined : { animationDelay: '180ms' }}
+                  />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full bg-[#D8A6A0] ${
+                      reducedMotion ? '' : 'animate-chat-dot'
+                    }`}
+                    style={reducedMotion ? undefined : { animationDelay: '360ms' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Gentle connection error state (never exposes raw API errors) */}
+            {chat.errorMessage && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[13px_9px_14px_10px/10px_13px_9px_12px] border border-[#D8A6A0] bg-[#FAF0EE] px-3 py-2.5 text-xs leading-relaxed text-[#6b3c38]"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#a56660]" aria-hidden="true" />
+                <span>{chat.errorMessage}</span>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input Footer */}
+          <div className="relative z-10 shrink-0 bg-[#FFFCF5]/92 px-3.5 pt-2.5 pb-3">
+            <div className="-mt-2.5 mb-2.5" aria-hidden="true">
+              <SketchDivider color="rgba(104, 121, 79, 0.22)" />
+            </div>
+
+            <form onSubmit={(e) => void handleSubmit(e)} className="flex items-end gap-2">
+              <label htmlFor="mindscope-companion-input" className="sr-only">
+                Message MindScope Companion
+              </label>
+              <textarea
+                id="mindscope-companion-input"
+                ref={textareaRef}
+                rows={1}
+                maxLength={2000}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Share what's on your mind..."
+                className="storybook-input max-h-[108px] min-h-[42px] flex-1 resize-none px-3.5 py-2.5 text-[13.5px] leading-snug text-[#302E26] placeholder:text-[#867d72]"
+              />
+
+              <button
+                type="submit"
+                disabled={chat.isSending || draft.trim().length === 0}
+                aria-label="Send message"
+                className="btn-storybook btn-storybook-sage btn-shape-a h-[42px] w-[42px] shrink-0"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </form>
+
+            <p className="mt-1.5 text-center text-[10.5px] text-[#7c7468]">
+              A gentle companion for reflection — not a clinical or emergency service.
+            </p>
+          </div>
+        </section>
+      </>
+    );
+  }
+);
+CompanionChatWindow.displayName = 'CompanionChatWindow';

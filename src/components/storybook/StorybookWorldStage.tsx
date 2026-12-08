@@ -1,0 +1,1329 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { WatercolorDefs } from './WatercolorDefs';
+import {
+  StorybookGirl,
+  StorybookPuppy,
+  type GirlPose,
+  type PuppyPose,
+} from './Characters';
+import {
+  BlossomTree,
+  CanopyFloweringTree,
+  DistantSkyBirds,
+  HillsideVillage,
+  PathsideVegetation,
+  WatercolorClouds,
+  WildflowerMeadowLayer,
+} from './NatureElements';
+import { ThoughtBubble } from './ThoughtBubble';
+import { BreathingCountdownBubble } from './BreathingCountdownBubble';
+import type { LeadButterflyState } from './InteractiveButterflies';
+import type {
+  ClosingStage,
+  SlowBreathPhase,
+  SlowBreathStatus,
+} from '../../hooks/useSlowBreathing';
+
+interface SlowBreathingStageSnapshot {
+  status: SlowBreathStatus;
+  phase: SlowBreathPhase;
+  closingStage: ClosingStage;
+  showCompletionMessage: boolean;
+  phaseProgress: number;
+  secondsLeft: number;
+}
+
+interface StorybookWorldStageProps {
+  scrollProgress: number; // 0.0 (Hero) -> 1.0 (Questionnaire)
+  scrollProgressRef: React.MutableRefObject<number>;
+  leadButterflyRef: React.MutableRefObject<LeadButterflyState>;
+  introPhase: number;
+  slowBreathing: SlowBreathingStageSnapshot;
+  onBreathingSpotReached: () => void;
+  onOpenChat: () => void;
+  isChatOpen: boolean;
+  reducedMotion: boolean;
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+const SKY_PETALS = [
+  { x: 110, y: 80, r: 3.2, c: '#F8F4EE', d: 0 },
+  { x: 240, y: 120, r: 2.8, c: '#E6B2AA', d: 1.2 },
+  { x: 380, y: 65, r: 3.4, c: '#FBF7F2', d: 2.5 },
+  { x: 520, y: 145, r: 2.6, c: '#C6D4DB', d: 0.7 },
+  { x: 670, y: 92, r: 3.0, c: '#E8BBB4', d: 3.1 },
+  { x: 820, y: 135, r: 2.8, c: '#F9F4ED', d: 1.8 },
+  { x: 960, y: 78, r: 3.5, c: '#E3A79F', d: 4.0 },
+  { x: 1110, y: 118, r: 2.9, c: '#FBF6F0', d: 2.2 },
+  { x: 1265, y: 88, r: 3.3, c: '#E8B7B0', d: 0.9 },
+  { x: 460, y: 210, r: 2.4, c: '#E9C9A0', d: 3.5 },
+  { x: 890, y: 205, r: 2.6, c: '#E5B2AB', d: 1.5 },
+  { x: 1350, y: 168, r: 2.8, c: '#F8F3EC', d: 2.8 },
+];
+
+const HERO_CHASE_THOUGHTS = [
+  'Look how pretty! 🌸',
+  'Wait for me! 🦋',
+  'Puppy, look over there!',
+  "I wonder where they're going? 💭",
+];
+
+const HERO_FALLING_PETALS = [
+  { left: '8%', sizeW: 7, sizeH: 4.5, color: '#E8B8B2', dur: 14.5, delay: 0.5, dir: 'right', mobileHide: false },
+  { left: '22%', sizeW: 6, sizeH: 4, color: '#FAF4EC', dur: 17.2, delay: 4.2, dir: 'left', mobileHide: true },
+  { left: '46%', sizeW: 6.5, sizeH: 4, color: '#E5ADA6', dur: 15.8, delay: 8.6, dir: 'right', mobileHide: true },
+  { left: '66%', sizeW: 7.5, sizeH: 5, color: '#F9F2EA', dur: 13.6, delay: 1.8, dir: 'left', mobileHide: false },
+  { left: '78%', sizeW: 6.5, sizeH: 4.5, color: '#E7B5AF', dur: 16.4, delay: 6.1, dir: 'right', mobileHide: false },
+  { left: '91%', sizeW: 7, sizeH: 4.5, color: '#DF9F98', dur: 14.9, delay: 10.4, dir: 'left', mobileHide: true },
+] as const;
+
+const SUNLIT_MOTES = [
+  { left: '18%', top: '58%', size: 4, delay: 0.4, dur: 9.2, mobileHide: true },
+  { left: '42%', top: '64%', size: 3.5, delay: 2.8, dur: 11.4, mobileHide: true },
+  { left: '62%', top: '54%', size: 4.5, delay: 1.2, dur: 8.8, mobileHide: false },
+  { left: '74%', top: '66%', size: 3.5, delay: 4.5, dur: 10.6, mobileHide: false },
+  { left: '86%', top: '52%', size: 4, delay: 3.1, dur: 9.8, mobileHide: true },
+] as const;
+
+interface PanoramicBackdropProps {
+  scrollProgress: number;
+  breatheGlow: number;
+  reducedMotion: boolean;
+}
+
+/**
+ * Memoized hand-painted panoramic countryside background.
+ * Completely isolated from per-frame character walk/blink/pose updates, and uses
+ * GPU-friendly layered watercolor gradients without expensive full-viewport SVG filters
+ * so foreground character animations stay silky smooth at 60 FPS.
+ */
+const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
+  ({ scrollProgress, breatheGlow, reducedMotion }) => {
+    const p = scrollProgress;
+    const scrollCanopy = smoothstep(0.2, 0.78, p);
+    const canopyArrival = scrollCanopy;
+    const villageFade = 1 - smoothstep(0.18, 0.66, p) * 0.85;
+    const meadowBloom = smoothstep(0.16, 0.62, p);
+    const eveningWarmth = smoothstep(0.45, 0.96, p);
+
+    const mountainShiftX = -p * 42;
+    const hillShiftX = -p * 110;
+    const foregroundShiftX = -p * 165;
+
+    const skyTopColor =
+      eveningWarmth > 0.25
+        ? '#D6CCE0'
+        : meadowBloom > 0.35
+          ? '#D4D6E4'
+          : '#C2DCE6';
+    const skyMidColor =
+      eveningWarmth > 0.25
+        ? '#F5DFD6'
+        : meadowBloom > 0.35
+          ? '#F7E7DF'
+          : '#ECEFE6';
+    const skyHorizonColor =
+      eveningWarmth > 0.25 ? '#FAEAD8' : '#FAF0DF';
+
+    return (
+      <>
+        {/* Living atmospheric watercolor sky wash with warm sunlit horizon bloom */}
+        <div
+          className="absolute inset-0 transition-colors duration-700"
+          style={{
+            background: `radial-gradient(ellipse 68% 45% at 24% 24%, rgba(255, 248, 224, 0.52) 0%, rgba(255, 248, 224, 0) 72%), linear-gradient(180deg, ${skyTopColor} 0%, ${skyMidColor} 48%, ${skyHorizonColor} 100%)`,
+          }}
+        />
+
+        {/* Main panoramic storybook canvas — preserves the exact Hero countryside artwork */}
+        <svg
+          viewBox="0 0 1440 860"
+          preserveAspectRatio="xMidYMax slice"
+          className="absolute inset-0 h-full w-full"
+          style={{ contain: 'layout paint' }}
+        >
+          <WatercolorDefs />
+
+          {/* Soft morning / sanctuary sunlight with gentle ambient shimmer */}
+          <circle
+            className={reducedMotion ? undefined : 'animate-ambient-sunlight'}
+            cx={lerp(290, 920, canopyArrival)}
+            cy={lerp(175, 225, canopyArrival)}
+            r={lerp(280, 355, canopyArrival) + breatheGlow * 36}
+            fill="url(#sunlight-glow)"
+            opacity={0.78 + breatheGlow * 0.14}
+          />
+
+          {/* Slowly drifting soft watercolor sky clouds */}
+          <WatercolorClouds reducedMotion={reducedMotion} />
+
+          {/* Delicate floating painted petals in the sky */}
+          <g opacity={0.82}>
+            {SKY_PETALS.map((dot, idx) => (
+              <circle
+                key={idx}
+                cx={dot.x}
+                cy={dot.y + (reducedMotion ? 0 : Math.sin(p * 10 + dot.d) * 12)}
+                r={dot.r}
+                fill={dot.c}
+                opacity={0.75}
+              />
+            ))}
+          </g>
+
+          {/* Occasional distant storybook birds gliding across the far hills */}
+          <DistantSkyBirds reducedMotion={reducedMotion} />
+
+          {/* LAYER 1: Distant misty pale-blue mountain ridge with sunlit crest & valley mist */}
+          <g transform={`translate(${mountainShiftX}, 0)`} opacity={1 - canopyArrival * 0.28}>
+            <path
+              d="M-120 435 C120 400, 310 328, 520 278 C640 248, 760 226, 865 245 C1015 272, 1180 356, 1580 380 L1580 540 L-120 540 Z"
+              fill="url(#distant-mountain-wash)"
+            />
+            {/* Subtle sunlit atmospheric crest rim along the far ridge */}
+            <path
+              d="M210 364 C350 320, 490 282, 650 248 C745 229, 825 236, 910 256"
+              fill="none"
+              stroke="#FFF9EA"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              opacity="0.46"
+            />
+            <path
+              d="M840 375 C1040 318, 1245 278, 1590 315 L1590 540 L840 540 Z"
+              fill="url(#distant-ridge-right)"
+            />
+            {/* Soft warm valley mist separating distant mountains from midground hills */}
+            <rect x="-120" y="335" width="1740" height="120" fill="url(#valley-mist-wash)" />
+          </g>
+
+          {/* LAYER 2: Rolling countryside hills + quaint hillside village cottages */}
+          <g transform={`translate(${hillShiftX * 0.55}, 0)`}>
+            <path
+              d="M-160 470 C140 398, 390 368, 665 362 C920 356, 1150 408, 1620 448 L1620 720 L-160 720 Z"
+              fill="url(#mid-hill-wash)"
+            />
+            {/* Subtle watercolor sunlit hill crests & mossy valley hollows inside the existing hill */}
+            <g>
+              <ellipse cx="470" cy="435" rx="285" ry="62" fill="url(#hill-sun-patch)" />
+              <ellipse cx="965" cy="462" rx="270" ry="56" fill="url(#hill-sun-patch)" opacity="0.72" />
+              <ellipse cx="185" cy="510" rx="250" ry="66" fill="url(#hill-shadow-patch)" />
+              <ellipse cx="765" cy="505" rx="280" ry="62" fill="url(#hill-shadow-patch)" opacity="0.76" />
+              <ellipse cx="1290" cy="518" rx="260" ry="68" fill="url(#hill-shadow-patch)" opacity="0.82" />
+              {/* Delicate painted countryside pasture contour bands */}
+              <path
+                d="M-40 492 C200 452, 390 442, 560 462"
+                fill="none"
+                stroke="#8FA36D"
+                strokeWidth="12"
+                strokeLinecap="round"
+                opacity="0.22"
+              />
+              <path
+                d="M790 445 C980 434, 1180 456, 1460 486"
+                fill="none"
+                stroke="#91A56F"
+                strokeWidth="11"
+                strokeLinecap="round"
+                opacity="0.2"
+              />
+            </g>
+
+            <HillsideVillage opacity={villageFade * 0.96} />
+
+            {/* Winding pale stone countryside path (exact coordinates, richer grounded shading) */}
+            <path
+              d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
+              fill="none"
+              stroke="#8F9E6E"
+              strokeWidth={lerp(31, 46, scrollCanopy)}
+              strokeLinecap="round"
+              opacity={0.34 * (1 - scrollCanopy * 0.35)}
+            />
+            <path
+              d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645 C630 704, 810 725, 960 782"
+              fill="none"
+              stroke="url(#stone-path-wash)"
+              strokeWidth={lerp(24, 38, scrollCanopy)}
+              strokeLinecap="round"
+              opacity={0.86 * (1 - scrollCanopy * 0.35)}
+            />
+            <path
+              d="M652 432 C664 468, 636 498, 594 528 C550 560, 520 595, 570 645"
+              fill="none"
+              stroke="#9B907E"
+              strokeWidth="1.25"
+              strokeDasharray="6 9"
+              opacity={0.38 * villageFade}
+            />
+          </g>
+
+          {/* LAYER 3: Midground row of soft pink blossom trees with staggered gentle breeze sway */}
+          <g transform={`translate(${hillShiftX * 0.72}, 0)`} opacity={1 - canopyArrival * 0.25}>
+            <BlossomTree x={85} y={625} scale={1.55} opacity={0.94} swayDelay={0.2} swayVariant="a" />
+            <BlossomTree x={215} y={592} scale={1.15} flip opacity={0.88} swayDelay={1.6} swayVariant="b" />
+            <BlossomTree x={335} y={580} scale={0.88} opacity={0.78} swayDelay={3.1} swayVariant="a" />
+            <BlossomTree x={455} y={575} scale={0.72} flip opacity={0.68} swayDelay={0.9} swayVariant="b" />
+            <BlossomTree x={965} y={585} scale={0.84} opacity={0.8} swayDelay={2.4} swayVariant="a" />
+            <BlossomTree x={1115} y={602} scale={1.12} flip opacity={0.9} swayDelay={0.6} swayVariant="b" />
+            <BlossomTree x={1355} y={625} scale={1.58} opacity={0.96} swayDelay={2.0} swayVariant="a" />
+          </g>
+
+          {/* LAYER 4: Rolling warm sunlit meadow ground plane + pathside stones & wildflower tufts */}
+          <g transform={`translate(${foregroundShiftX * 0.25}, 0)`}>
+            <path
+              d="M-120 622 C180 582, 460 594, 760 618 C1050 640, 1290 595, 1620 578 L1620 880 L-120 880 Z"
+              fill="url(#foreground-meadow-wash)"
+            />
+            {/* Rich watercolor meadow variation: sunlit warm chartreuse pools & deeper mossy corners */}
+            <g>
+              <ellipse cx="440" cy="656" rx="320" ry="52" fill="#E6E5A3" opacity="0.48" />
+              <ellipse cx="980" cy="672" rx="300" ry="50" fill="#DDE09B" opacity="0.44" />
+              <ellipse cx="290" cy="705" rx="280" ry="48" fill="#A5BA78" opacity="0.42" />
+              <ellipse cx="940" cy="720" rx="330" ry="54" fill="#9CB370" opacity="0.42" />
+              <ellipse cx="140" cy="800" rx="340" ry="68" fill="#819A5D" opacity="0.32" />
+              <ellipse cx="1290" cy="790" rx="360" ry="74" fill="#7F995B" opacity="0.34" />
+              {/* Subtle dappled shadows beneath the left & right blossom groves */}
+              <ellipse cx="135" cy="642" rx="145" ry="26" fill="url(#tree-ground-shadow)" />
+              <ellipse cx="1285" cy="644" rx="170" ry="28" fill="url(#tree-ground-shadow)" />
+              {/* Painterly speckled meadow pigment washes (buttercup, blush clover, misty bluebell) */}
+              <ellipse cx="345" cy="692" rx="44" ry="12" fill="#F0DB8E" opacity="0.3" />
+              <ellipse cx="675" cy="672" rx="52" ry="13" fill="#F2C8C0" opacity="0.26" />
+              <ellipse cx="835" cy="744" rx="48" ry="13" fill="#BFD5E0" opacity="0.26" />
+              <ellipse cx="1115" cy="696" rx="54" ry="14" fill="#EED78E" opacity="0.28" />
+              <ellipse cx="520" cy="768" rx="56" ry="15" fill="#F1C7BE" opacity="0.24" />
+            </g>
+            {/* Preserved sunlit foreground walking path with soft earthy edge definition */}
+            <path
+              d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
+              fill="none"
+              stroke="#A1AE7C"
+              strokeWidth="62"
+              strokeLinecap="round"
+              opacity={0.22 + meadowBloom * 0.1}
+            />
+            <path
+              d="M-40 735 C220 715, 420 755, 675 745 C895 735, 1020 758, 1185 772"
+              fill="none"
+              stroke="#F3EBDA"
+              strokeWidth="54"
+              strokeLinecap="round"
+              opacity={0.54 + meadowBloom * 0.22}
+            />
+            <PathsideVegetation opacity={0.94 - canopyArrival * 0.28} />
+          </g>
+
+          {/* LAYER 5: Large Pink Flowering Canopy Tree (appears ONLY when scrolling to Questionnaire) */}
+          <g style={{ transition: 'opacity 900ms ease-out' }} opacity={canopyArrival}>
+            <CanopyFloweringTree opacity={1} breatheGlow={breatheGlow} />
+          </g>
+
+          {/* LAYER 6: Swaying foreground wildflower meadow (rendered BEHIND the living characters) */}
+          <g transform={`translate(${foregroundShiftX * 0.16}, 0)`}>
+            <WildflowerMeadowLayer density={0.94} />
+          </g>
+          {meadowBloom > 0.08 && (
+            <g transform={`translate(${foregroundShiftX * 0.08 + 26}, 16)`} opacity={meadowBloom * 0.72}>
+              <WildflowerMeadowLayer density={0.85} />
+            </g>
+          )}
+        </svg>
+      </>
+    );
+  }
+);
+PanoramicBackdrop.displayName = 'PanoramicBackdrop';
+
+interface AmbientPetalsOverlayProps {
+  introVisible: boolean;
+  canopyArrival: number;
+  reducedMotion: boolean;
+}
+
+const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
+  ({ introVisible, canopyArrival, reducedMotion }) => {
+    if (reducedMotion || !introVisible) return null;
+
+    return (
+      <>
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden="true">
+          {HERO_FALLING_PETALS.map((petal, idx) => (
+            <span
+              key={idx}
+              className={`${petal.mobileHide ? 'hidden sm:block' : 'block'} absolute will-change-transform`}
+              style={{
+                left: petal.left,
+                top: '-4vh',
+                width: `${petal.sizeW}px`,
+                height: `${petal.sizeH}px`,
+                backgroundColor: petal.color,
+                borderRadius: '62% 38% 65% 35%',
+                animation: `${petal.dir === 'right' ? 'petalDrift' : 'petalDriftLeft'} ${petal.dur}s linear infinite`,
+                animationDelay: `${petal.delay}s`,
+              }}
+            />
+          ))}
+
+          {/* Tiny sunlit pollen motes hovering warmly across the countryside meadow */}
+          {SUNLIT_MOTES.map((mote, idx) => (
+            <span
+              key={`mote-${idx}`}
+              className={`${mote.mobileHide ? 'hidden sm:block' : 'block'} animate-mote-float absolute rounded-full will-change-transform`}
+              style={{
+                left: mote.left,
+                top: mote.top,
+                width: `${mote.size}px`,
+                height: `${mote.size}px`,
+                backgroundColor: '#FBF5E4',
+                boxShadow: '0 0 6px rgba(247, 232, 186, 0.72)',
+                animationDuration: `${mote.dur}s`,
+                animationDelay: `${mote.delay}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Extra soft falling pink petals when resting beneath the large flowering canopy tree */}
+        {canopyArrival > 0.15 && (
+          <div
+            className="absolute inset-0 z-20 overflow-hidden transition-opacity duration-700"
+            style={{ opacity: canopyArrival * 0.72 }}
+          >
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <span
+                key={idx}
+                className={`${idx % 2 === 1 ? 'hidden sm:block' : 'block'} absolute rounded-full will-change-transform`}
+                style={{
+                  left: `${14 + idx * 14.5}%`,
+                  top: '-4vh',
+                  width: `${6 + (idx % 3) * 3}px`,
+                  height: `${4 + (idx % 2) * 3}px`,
+                  backgroundColor: idx % 3 === 0 ? '#F9F3EC' : idx % 2 === 0 ? '#E8B8B2' : '#DF9E96',
+                  borderRadius: '60% 40% 65% 35%',
+                  animation: `petalDrift ${11.5 + (idx % 3) * 2.4}s linear infinite`,
+                  animationDelay: `${idx * 1.9}s`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
+);
+AmbientPetalsOverlay.displayName = 'AmbientPetalsOverlay';
+
+/**
+ * Full-viewport hand-painted countryside world uniting:
+ * 1) Hero live butterfly chasing across the meadow
+ * 2) Guided breathing anchored permanently on the RIGHT SIDE beneath the existing flowering tree
+ *    (~66% hero width, grounded ~18% above the bottom, puppy seated slightly to her right).
+ *    Girl smoothly walks there, sits down, and ONLY then starts 4-phase slow breathing.
+ * 3) Separate scroll-driven relaxation ONLY when breathing is idle.
+ */
+export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
+  scrollProgress,
+  scrollProgressRef,
+  leadButterflyRef,
+  introPhase,
+  slowBreathing,
+  onBreathingSpotReached,
+  onOpenChat,
+  isChatOpen,
+  reducedMotion,
+}) => {
+  const p = clamp01(scrollProgress);
+
+  const girlContainerRef = useRef<HTMLDivElement | null>(null);
+  const puppyContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const breathingStatusRef = useRef<SlowBreathStatus>(slowBreathing.status);
+  useEffect(() => {
+    breathingStatusRef.current = slowBreathing.status;
+  }, [slowBreathing.status]);
+
+  const onBreathingSpotReachedRef = useRef(onBreathingSpotReached);
+  useEffect(() => {
+    onBreathingSpotReachedRef.current = onBreathingSpotReached;
+  }, [onBreathingSpotReached]);
+
+  const introPhaseRef = useRef(introPhase);
+  useEffect(() => {
+    introPhaseRef.current = introPhase;
+  }, [introPhase]);
+
+  const [girlPose, setGirlPose] = useState<GirlPose>('curious');
+  const [puppyPose, setPuppyPose] = useState<PuppyPose>('curious');
+  const [girlFacing, setGirlFacing] = useState<'left' | 'right'>('left');
+  const [puppyFacing, setPuppyFacing] = useState<'left' | 'right'>('left');
+  const [walkPhase, setWalkPhase] = useState(0);
+  const [puppyWalkPhase, setPuppyWalkPhase] = useState(0);
+  const [puppyJumpArc, setPuppyJumpArc] = useState(0);
+  const [headTilt, setHeadTilt] = useState(0);
+  const [isBlinking, setIsBlinking] = useState(false);
+  const [isPuppyBlinking, setIsPuppyBlinking] = useState(false);
+  const [girlAnchorX, setGirlAnchorX] = useState(75);
+  const [isGirlHovered, setIsGirlHovered] = useState(false);
+  const [isGirlFocusVisible, setIsGirlFocusVisible] = useState(false);
+
+  // Selective cute thought bubble state (hidden whenever slow breathing is active/paused/approaching)
+  const [activeThought, setActiveThought] = useState<string | null>(null);
+  const [thoughtVisible, setThoughtVisible] = useState(false);
+  const thoughtVisibleRef = useRef(false);
+  const thoughtTimerRef = useRef<number | null>(null);
+  const chaseThoughtIndexRef = useRef(0);
+  const scrollTreeThoughtShownRef = useRef(false);
+
+  const hideThought = useCallback(() => {
+    if (thoughtTimerRef.current !== null) {
+      window.clearTimeout(thoughtTimerRef.current);
+      thoughtTimerRef.current = null;
+    }
+    if (thoughtVisibleRef.current) {
+      thoughtVisibleRef.current = false;
+      setThoughtVisible(false);
+    }
+  }, []);
+
+  const triggerThought = useCallback((message: string, durationMs = 3400) => {
+    if (thoughtTimerRef.current !== null) {
+      window.clearTimeout(thoughtTimerRef.current);
+    }
+    setActiveThought(message);
+    if (!thoughtVisibleRef.current) {
+      thoughtVisibleRef.current = true;
+      setThoughtVisible(true);
+    }
+    thoughtTimerRef.current = window.setTimeout(() => {
+      thoughtTimerRef.current = null;
+      if (thoughtVisibleRef.current) {
+        thoughtVisibleRef.current = false;
+        setThoughtVisible(false);
+      }
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (thoughtTimerRef.current !== null) {
+        window.clearTimeout(thoughtTimerRef.current);
+        thoughtTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const isNearHeroTop = p < 0.16;
+  const scrollThoughtZone: 'top' | 'mid' | 'tree' | 'settled' | 'bottom' =
+    p < 0.1
+      ? 'top'
+      : p < 0.25
+        ? 'mid'
+        : p <= 0.62
+          ? 'tree'
+          : p <= 0.72
+            ? 'settled'
+            : 'bottom';
+
+  // Occasional selective thoughts during Hero butterfly chasing (strictly suppressed during breathing)
+  useEffect(() => {
+    if (reducedMotion || introPhase < 3) return;
+    if (slowBreathing.status !== 'idle') {
+      hideThought();
+      return;
+    }
+
+    if (!isNearHeroTop) return;
+
+    const firstTimer = window.setTimeout(() => {
+      if (
+        !document.hidden &&
+        breathingStatusRef.current === 'idle' &&
+        scrollProgressRef.current < 0.16
+      ) {
+        const line = HERO_CHASE_THOUGHTS[chaseThoughtIndexRef.current % HERO_CHASE_THOUGHTS.length];
+        chaseThoughtIndexRef.current += 1;
+        triggerThought(line, 3300);
+      }
+    }, 3200);
+
+    const intervalId = window.setInterval(() => {
+      if (
+        !document.hidden &&
+        breathingStatusRef.current === 'idle' &&
+        scrollProgressRef.current < 0.16
+      ) {
+        const line = HERO_CHASE_THOUGHTS[chaseThoughtIndexRef.current % HERO_CHASE_THOUGHTS.length];
+        chaseThoughtIndexRef.current += 1;
+        triggerThought(line, 3300);
+      }
+    }, 10500);
+
+    return () => {
+      window.clearTimeout(firstTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [
+    introPhase,
+    slowBreathing.status,
+    isNearHeroTop,
+    reducedMotion,
+    scrollProgressRef,
+    triggerThought,
+    hideThought,
+  ]);
+
+  // One sweet thought when scrolling to Questionnaire (ONLY when breathing is idle)
+  useEffect(() => {
+    if (slowBreathing.status !== 'idle') {
+      hideThought();
+      return;
+    }
+    if (scrollThoughtZone === 'top') {
+      scrollTreeThoughtShownRef.current = false;
+      return;
+    }
+    if (scrollThoughtZone === 'tree' && !scrollTreeThoughtShownRef.current) {
+      scrollTreeThoughtShownRef.current = true;
+      triggerThought("I'll rest beneath the tree... 💭", 3000);
+      return;
+    }
+    if (scrollThoughtZone === 'bottom') {
+      hideThought();
+    }
+  }, [scrollThoughtZone, slowBreathing.status, triggerThought, hideThought]);
+
+  // Natural gentle eye blinking (independent cadences for girl & puppy so they feel alive)
+  useEffect(() => {
+    if (reducedMotion) return;
+    let blinkTimeout = 0;
+    let openTimeout = 0;
+    let puppyBlinkTimeout = 0;
+    let puppyOpenTimeout = 0;
+
+    const scheduleGirlBlink = () => {
+      blinkTimeout = window.setTimeout(() => {
+        if (!document.hidden) {
+          setIsBlinking(true);
+          openTimeout = window.setTimeout(() => {
+            setIsBlinking(false);
+            scheduleGirlBlink();
+          }, 150);
+        } else {
+          scheduleGirlBlink();
+        }
+      }, 3200 + Math.random() * 2900);
+    };
+
+    const schedulePuppyBlink = () => {
+      puppyBlinkTimeout = window.setTimeout(() => {
+        if (!document.hidden) {
+          setIsPuppyBlinking(true);
+          puppyOpenTimeout = window.setTimeout(() => {
+            setIsPuppyBlinking(false);
+            schedulePuppyBlink();
+          }, 140);
+        } else {
+          schedulePuppyBlink();
+        }
+      }, 2600 + Math.random() * 3400);
+    };
+
+    scheduleGirlBlink();
+    schedulePuppyBlink();
+    return () => {
+      window.clearTimeout(blinkTimeout);
+      window.clearTimeout(openTimeout);
+      window.clearTimeout(puppyBlinkTimeout);
+      window.clearTimeout(puppyOpenTimeout);
+    };
+  }, [reducedMotion]);
+
+  // Unified continuous physics loop (60fps compositor transforms + isolated character stride updates,
+  // zero background re-renders, visibility-aware pausing when tab is hidden)
+  useEffect(() => {
+    const girl = {
+      x: 75,
+      y: 71,
+      vx: 0,
+      scale: 1.04,
+      facing: 'left' as 'left' | 'right',
+      stride: 0,
+      headTilt: 0,
+      seatedAtTree: false,
+      departureX: 75,
+      departureY: 71,
+      wasScrollingToQuiz: false,
+      settleTimer: 0,
+      arrivalNotified: false,
+    };
+
+    const puppy = {
+      x: 63.5,
+      y: 77.5,
+      vx: 0,
+      scale: 0.94,
+      facing: 'left' as 'left' | 'right',
+      stride: 0,
+      playTimer: 1.8,
+      playAction: 'follow' as 'follow' | 'sniff' | 'jump' | 'dash',
+      jumpProgress: 0,
+      departureX: 63.5,
+      departureY: 77.5,
+    };
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    let committedGirlPose: GirlPose = 'curious';
+    let committedPuppyPose: PuppyPose = 'curious';
+    let committedGirlFacing: 'left' | 'right' = 'left';
+    let committedPuppyFacing: 'left' | 'right' = 'left';
+    let committedAnchorX = 75;
+    let committedHeadTilt = 0;
+    let committedJumpArc = 0;
+
+    const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
+      const dt = Math.min(0.045, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const prog = scrollProgressRef.current;
+      const bStatus = breathingStatusRef.current;
+      const isApproaching = bStatus === 'approaching';
+      const isBreathingSeated =
+        bStatus === 'active' ||
+        bStatus === 'paused' ||
+        bStatus === 'closing' ||
+        bStatus === 'completed';
+      const isInBreathingMode = bStatus !== 'idle';
+      const lead = leadButterflyRef.current;
+      const vw = window.innerWidth;
+      const isCompact = vw < 1024;
+      const isNarrowMobile = vw < 640;
+
+      // PERMANENT RESPONSIVE RIGHT-SIDE BREATHING ANCHOR BENEATH THE EXISTING FLOWERING TREE:
+      // - Girl: ~66% across hero width, seated feet/ground shadow resting ~18% above bottom (82vh)
+      // - Puppy: seated naturally beside her, slightly to her right
+      const breatheGirlX = 66;
+      const breatheGirlY = isNarrowMobile ? 76.5 : isCompact ? 74.5 : 71.5;
+      const breatheGirlScale = isNarrowMobile ? 0.92 : isCompact ? 0.96 : 1.05;
+
+      const breathePuppyX = isNarrowMobile ? 81.5 : isCompact ? 79.5 : 76.8;
+      const breathePuppyY = isNarrowMobile ? 80.5 : isCompact ? 79.0 : 77.4;
+      const breathePuppyScale = isNarrowMobile ? 0.82 : isCompact ? 0.86 : 0.94;
+
+      // Separate scroll-driven questionnaire tree coordinates (used ONLY when breathing is idle)
+      const quizTreeGirlX = isCompact ? 84 : 85.5;
+      const quizTreeGirlY = isCompact ? 84 : 76.5;
+      const quizTreePuppyX = isCompact ? 68 : 75;
+      const quizTreePuppyY = isCompact ? 88 : 82;
+
+      if (!isApproaching) {
+        girl.settleTimer = 0;
+        girl.arrivalNotified = false;
+      }
+
+      // Separate scroll-to-tree progression ONLY runs when breathing is completely idle
+      const isScrollingToQuiz = !isInBreathingMode && prog >= 0.14;
+
+      if (isScrollingToQuiz && !girl.wasScrollingToQuiz) {
+        girl.departureX = girl.x;
+        girl.departureY = girl.y;
+        puppy.departureX = puppy.x;
+        puppy.departureY = puppy.y;
+        girl.wasScrollingToQuiz = true;
+      } else if (!isScrollingToQuiz) {
+        girl.wasScrollingToQuiz = false;
+      }
+
+      if (prog < 0.6 && !isInBreathingMode) {
+        girl.seatedAtTree = false;
+      }
+
+      let targetGirlX = 75;
+      let targetGirlY = 71;
+      let targetGirlScale = 1.04;
+      let targetPuppyX = 63.5;
+      let targetPuppyY = 77.5;
+      let targetPuppyScale = 0.94;
+
+      if (isInBreathingMode) {
+        targetGirlX = breatheGirlX;
+        targetGirlY = breatheGirlY;
+        targetGirlScale = breatheGirlScale;
+
+        targetPuppyX = breathePuppyX;
+        targetPuppyY = breathePuppyY;
+        targetPuppyScale = breathePuppyScale;
+      } else if (isScrollingToQuiz) {
+        const walkProgress = smoothstep(0.14, 0.78, prog);
+
+        targetGirlX = lerp(girl.departureX, quizTreeGirlX, walkProgress);
+        targetGirlY = lerp(girl.departureY, quizTreeGirlY, walkProgress);
+        targetGirlScale = lerp(1.03, isCompact ? 0.82 : 0.93, walkProgress);
+
+        targetPuppyX = lerp(puppy.departureX, quizTreePuppyX, walkProgress);
+        targetPuppyY = lerp(puppy.departureY, quizTreePuppyY, walkProgress);
+        targetPuppyScale = lerp(0.92, isCompact ? 0.74 : 0.85, walkProgress);
+      } else {
+        girl.seatedAtTree = false;
+
+        if (introPhaseRef.current < 2) {
+          targetGirlX = 75;
+          targetGirlY = 71;
+          targetGirlScale = 1.04;
+          targetPuppyX = 63.5;
+          targetPuppyY = 77.5;
+          targetPuppyScale = 0.94;
+        } else {
+          const minChaseX = isCompact ? 16 : 24;
+          const maxChaseX = isCompact ? 84 : 86;
+
+          const desiredX = lead.cursorActive
+            ? Math.max(minChaseX, Math.min(maxChaseX, lead.x))
+            : Math.max(minChaseX, Math.min(maxChaseX, lead.x * 0.94 + 3));
+
+          const distToLead = Math.abs(desiredX - girl.x);
+          targetGirlX = distToLead < 3.4 ? girl.x : desiredX;
+          targetGirlY = (isCompact ? 76 : 71) + Math.sin((girl.x - 50) * 0.08) * 1.6;
+          targetGirlScale = isCompact ? 0.94 : 1.04;
+
+          // Puppy playful companion behaviors right on the Hero page
+          puppy.playTimer -= dt;
+          if (puppy.playTimer <= 0) {
+            const roll = Math.random();
+            if (roll < 0.24) {
+              puppy.playAction = 'jump';
+              puppy.jumpProgress = 0;
+              puppy.playTimer = 0.85;
+            } else if (roll < 0.46) {
+              puppy.playAction = 'sniff';
+              puppy.playTimer = 1.9;
+            } else if (roll < 0.72) {
+              puppy.playAction = 'dash';
+              puppy.playTimer = 2.0;
+            } else {
+              puppy.playAction = 'follow';
+              puppy.playTimer = 2.1;
+            }
+          }
+
+          const dirSign = girl.facing === 'left' ? -1 : 1;
+          const minPuppyX = isCompact ? 10 : 14;
+          const maxPuppyX = isCompact ? 90 : 92;
+
+          if (puppy.playAction === 'dash') {
+            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, targetGirlX + dirSign * 13));
+            targetPuppyY = targetGirlY + 5.6;
+          } else if (puppy.playAction === 'sniff') {
+            targetPuppyX = puppy.x;
+            targetPuppyY = targetGirlY + 6.4;
+          } else {
+            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, targetGirlX + dirSign * 9.8));
+            targetPuppyY = targetGirlY + 6.0;
+          }
+          targetPuppyScale = targetGirlScale * 0.9;
+        }
+      }
+
+      // Smooth velocity-capped interpolation (natural walk pace, zero teleportation or sliding)
+      const girlSmooth = reducedMotion
+        ? 14
+        : isBreathingSeated
+          ? 5.0
+          : isApproaching
+            ? 2.4
+            : isScrollingToQuiz
+              ? 2.1
+              : 2.15;
+      const girlMaxSpeed = isBreathingSeated
+        ? 14
+        : isApproaching
+          ? 20
+          : isScrollingToQuiz
+            ? 18
+            : 23;
+
+      const dxGirl = targetGirlX - girl.x;
+      const desiredVxGirl = Math.max(-girlMaxSpeed, Math.min(girlMaxSpeed, dxGirl * girlSmooth));
+      girl.vx = reducedMotion
+        ? dxGirl / dt
+        : girl.vx + (desiredVxGirl - girl.vx) * Math.min(1, dt * 6.0);
+
+      girl.x += girl.vx * dt;
+      girl.y += (targetGirlY - girl.y) * Math.min(1, dt * (reducedMotion ? 14 : 3.8));
+      girl.scale += (targetGirlScale - girl.scale) * Math.min(1, dt * (reducedMotion ? 14 : 3.6));
+
+      const puppySmooth = reducedMotion
+        ? 14
+        : isBreathingSeated
+          ? 4.0
+          : isApproaching
+            ? 2.5
+            : isScrollingToQuiz
+              ? 2.0
+              : puppy.playAction === 'dash'
+                ? 3.1
+                : 2.3;
+      const puppyMaxSpeed = isBreathingSeated
+        ? 16
+        : isApproaching
+          ? 22
+          : isScrollingToQuiz
+            ? 19
+            : puppy.playAction === 'dash'
+              ? 28
+              : 22;
+
+      const dxPuppy = targetPuppyX - puppy.x;
+      const desiredVxPuppy = Math.max(
+        -puppyMaxSpeed,
+        Math.min(puppyMaxSpeed, dxPuppy * puppySmooth)
+      );
+      puppy.vx = reducedMotion
+        ? dxPuppy / dt
+        : puppy.vx + (desiredVxPuppy - puppy.vx) * Math.min(1, dt * 6.0);
+
+      puppy.x += puppy.vx * dt;
+      puppy.y += (targetPuppyY - puppy.y) * Math.min(1, dt * (reducedMotion ? 14 : 4.0));
+      puppy.scale +=
+        (targetPuppyScale - puppy.scale) * Math.min(1, dt * (reducedMotion ? 14 : 3.6));
+
+      const girlSpeed = Math.abs(girl.vx);
+      const puppySpeed = Math.abs(puppy.vx);
+
+      // Hysteresis-protected facing direction
+      if (isApproaching) {
+        if (Math.abs(dxGirl) > 2.2 && girlSpeed > 1.2) {
+          girl.facing = girl.vx > 0 ? 'right' : 'left';
+        } else {
+          girl.facing = 'left';
+        }
+        if (Math.abs(dxPuppy) > 2.2 && puppySpeed > 1.2) {
+          puppy.facing = puppy.vx > 0 ? 'right' : 'left';
+        } else {
+          puppy.facing = 'left';
+        }
+      } else if (isBreathingSeated) {
+        girl.facing = 'left';
+        puppy.facing = 'left';
+      } else if (isScrollingToQuiz) {
+        const distToTree = Math.abs(quizTreeGirlX - girl.x);
+        if (distToTree > 3 && girl.vx > 1.2) girl.facing = 'right';
+        else if (distToTree > 3 && girl.vx < -1.2) girl.facing = 'left';
+        else girl.facing = 'left';
+
+        const puppyDistToTree = Math.abs(quizTreePuppyX - puppy.x);
+        if (puppyDistToTree > 3 && puppy.vx > 1.2) puppy.facing = 'right';
+        else if (puppyDistToTree > 3 && puppy.vx < -1.2) puppy.facing = 'left';
+        else puppy.facing = 'left';
+      } else {
+        if (girl.vx < -1.8) girl.facing = 'left';
+        else if (girl.vx > 1.8) girl.facing = 'right';
+        else {
+          if (lead.x < girl.x - 4.5) girl.facing = 'left';
+          else if (lead.x > girl.x + 4.5) girl.facing = 'right';
+        }
+
+        if (puppy.vx < -1.8) puppy.facing = 'left';
+        else if (puppy.vx > 1.8) puppy.facing = 'right';
+      }
+
+      // Compute authentic pose from state and movement
+      let nextGirlPose: GirlPose = 'curious';
+      let nextPuppyPose: PuppyPose = 'curious';
+      let girlStepping = false;
+      let puppyStepping = false;
+
+      if (isApproaching) {
+        const distGirlToSpot = Math.hypot(breatheGirlX - girl.x, breatheGirlY - girl.y);
+        const girlReached = distGirlToSpot < 1.3 && girlSpeed < 2.2;
+
+        if (girlReached || reducedMotion) {
+          nextGirlPose = 'resting';
+          nextPuppyPose = puppySpeed > 2.0 ? 'trotting' : 'sitting';
+          if (puppySpeed > 2.0) {
+            puppy.stride += dt * Math.max(4.6, puppySpeed * 0.54);
+            puppyStepping = true;
+          }
+
+          girl.settleTimer += dt;
+          if (!girl.arrivalNotified && (reducedMotion || girl.settleTimer >= 0.32)) {
+            girl.arrivalNotified = true;
+            onBreathingSpotReachedRef.current();
+          }
+        } else {
+          nextGirlPose = girlSpeed > 1.2 ? 'walking' : 'idle';
+          nextPuppyPose = puppySpeed > 1.4 ? 'trotting' : 'sitting';
+          if (girlSpeed > 1.2) {
+            girl.stride += dt * Math.max(4.4, girlSpeed * 0.52);
+            girlStepping = true;
+          }
+          if (puppySpeed > 1.4) {
+            puppy.stride += dt * Math.max(5.0, puppySpeed * 0.58);
+            puppyStepping = true;
+          }
+        }
+      } else if (isBreathingSeated) {
+        // Keep centered seated pose throughout breathing, closing relaxation, and quiet completion
+        // so her facial expression gently softens to her normal open-eyed smile with zero position snap
+        nextGirlPose = 'slow_breathing';
+        nextPuppyPose = puppySpeed > 2.0 ? 'trotting' : 'sitting';
+        if (puppySpeed > 2.0) {
+          puppy.stride += dt * Math.max(4.4, puppySpeed * 0.52);
+          puppyStepping = true;
+        }
+      } else if (isScrollingToQuiz) {
+        const arrivedAtQuizTree =
+          prog >= 0.68 &&
+          Math.abs(quizTreeGirlX - girl.x) < 3.6 &&
+          girlSpeed < 3.2;
+        const puppyArrived =
+          prog >= 0.68 &&
+          Math.abs(quizTreePuppyX - puppy.x) < 4.5 &&
+          puppySpeed < 3.2;
+
+        if (arrivedAtQuizTree) {
+          girl.seatedAtTree = true;
+          nextGirlPose = 'reflecting';
+          nextPuppyPose = puppyArrived ? 'sleeping' : 'trotting';
+          if (!puppyArrived) {
+            puppy.stride += dt * Math.max(4.6, puppySpeed * 0.56);
+            puppyStepping = true;
+          }
+        } else {
+          nextGirlPose = girlSpeed > 1.4 ? 'walking' : 'idle';
+          nextPuppyPose = puppySpeed > 1.4 ? 'trotting' : 'sitting';
+          if (girlSpeed > 1.4) {
+            girl.stride += dt * Math.max(3.8, girlSpeed * 0.48);
+            girlStepping = true;
+          }
+          if (puppySpeed > 1.4) {
+            puppy.stride += dt * Math.max(4.6, puppySpeed * 0.56);
+            puppyStepping = true;
+          }
+        }
+      } else {
+        if (introPhaseRef.current < 2) {
+          nextGirlPose = 'curious';
+          nextPuppyPose = 'curious';
+        } else {
+          if (girlSpeed > 12.5) {
+            nextGirlPose = 'running';
+            girl.stride += dt * Math.min(12.5, girlSpeed * 0.55);
+            girlStepping = true;
+          } else if (girlSpeed > 1.8) {
+            nextGirlPose = 'walking';
+            girl.stride += dt * Math.max(4.0, girlSpeed * 0.46);
+            girlStepping = true;
+          } else {
+            nextGirlPose = 'curious';
+          }
+
+          if (puppy.playAction === 'jump' && puppy.jumpProgress < 1) {
+            puppy.jumpProgress = Math.min(1, puppy.jumpProgress + dt * 1.6);
+            nextPuppyPose = 'jumping';
+          } else if (puppy.playAction === 'sniff' && puppySpeed < 3.2) {
+            nextPuppyPose = 'sniffing';
+          } else if (puppySpeed > 13) {
+            nextPuppyPose = 'running';
+            puppy.stride += dt * Math.min(14, puppySpeed * 0.62);
+            puppyStepping = true;
+          } else if (puppySpeed > 1.8) {
+            nextPuppyPose = 'trotting';
+            puppy.stride += dt * Math.max(4.8, puppySpeed * 0.54);
+            puppyStepping = true;
+          } else {
+            nextPuppyPose = 'curious';
+          }
+        }
+      }
+
+      // Smoothly interpolate head tilt toward butterfly (zero snapping)
+      const verticalDelta = lead.y - girl.y;
+      const targetHeadTilt =
+        isInBreathingMode || isScrollingToQuiz
+          ? 0
+          : Math.max(-7, Math.min(5, verticalDelta * 0.16));
+      girl.headTilt += (targetHeadTilt - girl.headTilt) * Math.min(1, dt * 6.5);
+
+      // Apply 60fps GPU compositor-only transforms directly to character containers
+      if (girlContainerRef.current) {
+        girlContainerRef.current.style.transform = `translate3d(${girl.x.toFixed(2)}vw, ${girl.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${girl.scale.toFixed(3)})`;
+      }
+      if (puppyContainerRef.current) {
+        puppyContainerRef.current.style.transform = `translate3d(${puppy.x.toFixed(2)}vw, ${puppy.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${puppy.scale.toFixed(3)})`;
+      }
+
+      // Sync ONLY changed React props — full 60fps for active limb movement,
+      // and ZERO React updates when characters are stationary/idle (CSS GPU animations handle idle life)
+      if (nextGirlPose !== committedGirlPose) {
+        committedGirlPose = nextGirlPose;
+        setGirlPose(nextGirlPose);
+      }
+      if (nextPuppyPose !== committedPuppyPose) {
+        committedPuppyPose = nextPuppyPose;
+        setPuppyPose(nextPuppyPose);
+      }
+      if (girl.facing !== committedGirlFacing) {
+        committedGirlFacing = girl.facing;
+        setGirlFacing(girl.facing);
+      }
+      if (puppy.facing !== committedPuppyFacing) {
+        committedPuppyFacing = puppy.facing;
+        setPuppyFacing(puppy.facing);
+      }
+
+      if (girlStepping) {
+        setWalkPhase(girl.stride);
+      }
+      if (puppyStepping) {
+        setPuppyWalkPhase(puppy.stride);
+      }
+
+      const nextJumpArc = nextPuppyPose === 'jumping' ? puppy.jumpProgress : 0;
+      if (Math.abs(nextJumpArc - committedJumpArc) > 0.002) {
+        committedJumpArc = nextJumpArc;
+        setPuppyJumpArc(nextJumpArc);
+      }
+
+      const roundedAnchorX = Math.round(girl.x);
+      if (Math.abs(roundedAnchorX - committedAnchorX) >= 2) {
+        committedAnchorX = roundedAnchorX;
+        setGirlAnchorX(roundedAnchorX);
+      }
+
+      const roundedHeadTilt = Number(girl.headTilt.toFixed(1));
+      if (Math.abs(roundedHeadTilt - committedHeadTilt) >= 0.25) {
+        committedHeadTilt = roundedHeadTilt;
+        setHeadTilt(roundedHeadTilt);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (rafId || document.hidden) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    startLoop();
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [reducedMotion, scrollProgressRef, leadButterflyRef]);
+
+  const scrollCanopy = smoothstep(0.2, 0.78, p);
+  const easedBreath = 0.5 - Math.cos(slowBreathing.phaseProgress * Math.PI) / 2;
+  const rawBreatheGlow =
+    slowBreathing.status === 'active' || slowBreathing.status === 'paused'
+      ? slowBreathing.phase === 'inhale'
+        ? 0.2 + easedBreath * 0.55
+        : slowBreathing.phase === 'hold'
+          ? 0.78
+          : slowBreathing.phase === 'exhale'
+            ? 0.75 - easedBreath * 0.55
+            : 0.2
+      : 0.15;
+
+  // Quantize ambient sky glow lightly so PanoramicBackdrop avoids unnecessary 60Hz SVG diffs
+  const quantizedBreatheGlow = Math.round(rawBreatheGlow * 25) / 25;
+
+  const charactersVisible = introPhase >= 2;
+  const isInBreathingMode = slowBreathing.status !== 'idle';
+  const showChatInviteBubble =
+    charactersVisible && !isChatOpen && (isGirlHovered || isGirlFocusVisible);
+
+  // Keep the hover invitation bubble cleanly inside the viewport near left/right edges
+  const inviteHorizontalShift =
+    girlAnchorX >= 80 ? '-74%' : girlAnchorX <= 22 ? '-22%' : '-50%';
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-1000"
+      style={{ opacity: introPhase >= 1 ? 1 : 0 }}
+    >
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <PanoramicBackdrop
+          scrollProgress={p}
+          breatheGlow={quantizedBreatheGlow}
+          reducedMotion={reducedMotion}
+        />
+      </div>
+
+      {/* LIVING CHARACTERS + ANCHORED BUBBLES (Always layered in front of trees & foreground flowers) */}
+      <div
+        className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-1000"
+        style={{ opacity: charactersVisible ? 1 : 0 }}
+      >
+        {/* Fluffy White Puppy Companion */}
+        <div
+          ref={puppyContainerRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 z-10 will-change-transform"
+          style={{
+            width: 'clamp(74px, 8vw, 120px)',
+            transform: 'translate3d(63.5vw, 77.5vh, 0) translate(-50%, -50%) scale(0.94)',
+          }}
+        >
+          <StorybookPuppy
+            pose={puppyPose}
+            facing={puppyFacing}
+            walkPhase={puppyWalkPhase}
+            jumpArc={puppyJumpArc}
+            isBlinking={isPuppyBlinking}
+            reducedMotion={reducedMotion}
+          />
+        </div>
+
+        {/* The Girl — preserved illustration & positioning, now interactive entry point to MindScope Companion */}
+        <div
+          ref={girlContainerRef}
+          className="pointer-events-none absolute left-0 top-0 z-20 will-change-transform"
+          style={{
+            width: 'clamp(104px, 11.2vw, 166px)',
+            transform: 'translate3d(75vw, 71vh, 0) translate(-50%, -50%) scale(1.04)',
+          }}
+        >
+          <BreathingCountdownBubble
+            status={slowBreathing.status}
+            phase={slowBreathing.phase}
+            secondsLeft={slowBreathing.secondsLeft}
+            phaseProgress={slowBreathing.phaseProgress}
+            showCompletionMessage={slowBreathing.showCompletionMessage}
+            reducedMotion={reducedMotion}
+          />
+          <ThoughtBubble
+            text={activeThought}
+            visible={thoughtVisible && !isInBreathingMode && !showChatInviteBubble}
+            anchorXPercent={girlAnchorX}
+          />
+
+          {/* Subtle warm cream & sage speech bubble shown ONLY on desktop hover or keyboard focus */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute z-30 select-none ${
+              isInBreathingMode ? 'left-[78%] bottom-[64%]' : 'left-1/2 bottom-[89%]'
+            }`}
+            style={{
+              transform: `translate3d(${inviteHorizontalShift}, ${
+                showChatInviteBubble ? '0px' : '8px'
+              }, 0) scale(${showChatInviteBubble ? 1 : 0.94})`,
+              opacity: showChatInviteBubble ? 1 : 0,
+              transition: reducedMotion
+                ? 'opacity 180ms ease'
+                : 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            <div className="relative whitespace-nowrap rounded-[16px_12px_18px_13px/13px_16px_12px_15px] border-[1.4px] border-[#68794F]/55 bg-[#FFFCF5]/96 px-3.5 py-2 text-[13px] font-medium tracking-[0.01em] text-[#302E26] shadow-[2.5px_3.5px_0_rgba(104,121,79,0.18),0_8px_18px_-10px_rgba(48,46,38,0.28)]">
+              <span className="inline-flex items-center gap-1">
+                <span>Do you wanna talk?</span>
+                <span aria-hidden="true">🌿</span>
+              </span>
+              {/* Soft matching rounded speech tail */}
+              <span className="absolute -bottom-[6px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-br-[3px] border-r-[1.4px] border-b-[1.4px] border-[#68794F]/55 bg-[#FFFCF5]" />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            tabIndex={charactersVisible ? 0 : -1}
+            aria-label="Talk with MindScope Companion"
+            aria-haspopup="dialog"
+            aria-expanded={isChatOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsGirlHovered(false);
+              setIsGirlFocusVisible(false);
+              onOpenChat();
+            }}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'touch') {
+                setIsGirlHovered(true);
+              }
+            }}
+            onPointerLeave={() => {
+              setIsGirlHovered(false);
+            }}
+            onFocus={(e) => {
+              if (e.target.matches(':focus-visible')) {
+                setIsGirlFocusVisible(true);
+              }
+            }}
+            onBlur={() => {
+              setIsGirlFocusVisible(false);
+            }}
+            className={`group block w-full cursor-pointer border-0 bg-transparent p-0 text-left focus-visible:rounded-[26px] focus-visible:outline-2 focus-visible:outline-dashed focus-visible:outline-offset-4 focus-visible:outline-[#68794F] ${
+              charactersVisible ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            <StorybookGirl
+              pose={girlPose}
+              facing={girlFacing}
+              walkPhase={walkPhase}
+              headTilt={headTilt}
+              isBlinking={isBlinking}
+              breathPhase={
+                slowBreathing.status === 'completed' ? 'rest' : slowBreathing.phase
+              }
+              breathProgress={
+                slowBreathing.status === 'completed' ? 1 : slowBreathing.phaseProgress
+              }
+              isRelaxedCompletion={
+                slowBreathing.status === 'completed' ||
+                (slowBreathing.status === 'closing' && slowBreathing.phase === 'rest')
+              }
+              reducedMotion={reducedMotion}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* Occasional falling petals & sunlit motes (memoized so character ticks never reconcile them) */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <AmbientPetalsOverlay
+          introVisible={introPhase >= 1}
+          canopyArrival={scrollCanopy}
+          reducedMotion={reducedMotion}
+        />
+      </div>
+
+      {/* Lightweight cold-press watercolor cotton paper grain overlay (no costly full-screen blend readback) */}
+      <div
+        className="watercolor-paper-grain pointer-events-none absolute inset-0 opacity-[0.075]"
+        aria-hidden="true"
+      />
+    </div>
+  );
+};
