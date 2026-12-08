@@ -136,6 +136,11 @@ export function useSlowBreathing(): SlowBreathingState {
   const timersRef = useRef<number[]>([]);
   const relaxRafRef = useRef<number>(0);
 
+  const updateStatus = useCallback((next: SlowBreathStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
@@ -207,10 +212,10 @@ export function useSlowBreathing(): SlowBreathingState {
         setCycleProgress(0);
         setSecondsLeft(INHALE_SECONDS);
         setCompletedCycles(0);
-        setStatus('active');
+        updateStatus('active');
       }, 380);
     },
-    [scheduleTimer]
+    [scheduleTimer, updateStatus]
   );
 
   /**
@@ -243,7 +248,7 @@ export function useSlowBreathing(): SlowBreathingState {
       setCycleProgress(0);
       setSecondsLeft(INHALE_SECONDS);
       setCompletedCycles(0);
-      setStatus('approaching');
+      updateStatus('approaching');
 
       // Unlock Web Audio inside user gesture, preload all 6 cues, start smooth 2.4s nature fade-in
       breathingAudio.unlock();
@@ -282,7 +287,7 @@ export function useSlowBreathing(): SlowBreathingState {
         });
       }, 620);
     },
-    [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing]
+    [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing, updateStatus]
   );
 
   /**
@@ -304,8 +309,7 @@ export function useSlowBreathing(): SlowBreathingState {
     const runId = sessionRunIdRef.current;
 
     const wasPaused = statusRef.current === 'paused';
-    statusRef.current = 'closing';
-    setStatus('closing');
+    updateStatus('closing');
     setClosingStage('pausing');
     setSecondsLeft(0);
 
@@ -361,7 +365,7 @@ export function useSlowBreathing(): SlowBreathingState {
         scheduleTimer(() => {
           if (runId !== sessionRunIdRef.current) return;
           setClosingStage('message');
-          setStatus('completed');
+          updateStatus('completed');
         }, 320);
       });
     };
@@ -400,7 +404,7 @@ export function useSlowBreathing(): SlowBreathingState {
         });
       }, 650);
     });
-  }, [clearSequenceTimers, scheduleTimer]);
+  }, [clearSequenceTimers, scheduleTimer, updateStatus]);
 
   // Pause & resume audio cleanly on tab visibility change during approaching/closing
   useEffect(() => {
@@ -549,7 +553,7 @@ export function useSlowBreathing(): SlowBreathingState {
 
     if (statusRef.current === 'paused') {
       breathingAudio.resumeSession();
-      setStatus('active');
+      updateStatus('active');
       return;
     }
 
@@ -560,7 +564,7 @@ export function useSlowBreathing(): SlowBreathingState {
 
     // Fresh start from idle: girl walks to the tree while nature ambience & opening voice fade in
     runOpeningSequence(false);
-  }, [restart, runOpeningSequence]);
+  }, [restart, runOpeningSequence, updateStatus]);
 
   const markArrived = useCallback(() => {
     if (statusRef.current !== 'approaching') return;
@@ -571,14 +575,14 @@ export function useSlowBreathing(): SlowBreathingState {
   const pause = useCallback(() => {
     if (statusRef.current !== 'active') return;
     breathingAudio.pauseSession();
-    setStatus('paused');
-  }, []);
+    updateStatus('paused');
+  }, [updateStatus]);
 
   const resume = useCallback(() => {
     if (statusRef.current !== 'paused') return;
     breathingAudio.resumeSession();
-    setStatus('active');
-  }, []);
+    updateStatus('active');
+  }, [updateStatus]);
 
   const stop = useCallback(() => {
     const currentStatus = statusRef.current;
@@ -613,13 +617,13 @@ export function useSlowBreathing(): SlowBreathingState {
     lastCommittedCycleProgressRef.current = 0;
 
     setClosingStage('none');
-    setStatus('idle');
+    updateStatus('idle');
     setPhase('inhale');
     setPhaseProgress(0);
     setCycleProgress(0);
     setSecondsLeft(INHALE_SECONDS);
     setCompletedCycles(0);
-  }, [beginClosingSequence, clearSequenceTimers]);
+  }, [beginClosingSequence, clearSequenceTimers, updateStatus]);
 
   const toggleMute = useCallback(() => {
     const nextMuted = !isMutedRef.current;
@@ -647,11 +651,11 @@ export function useSlowBreathing(): SlowBreathingState {
         scheduleTimer(() => {
           if (runId !== sessionRunIdRef.current) return;
           setClosingStage('message');
-          setStatus('completed');
+          updateStatus('completed');
         }, 550);
       }
     }
-  }, [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing]);
+  }, [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing, updateStatus]);
 
   const toggleVoice = useCallback(() => {
     const nextEnabled = !voiceEnabledRef.current;
@@ -677,12 +681,12 @@ export function useSlowBreathing(): SlowBreathingState {
           scheduleTimer(() => {
             if (runId !== sessionRunIdRef.current) return;
             setClosingStage('message');
-            setStatus('completed');
+            updateStatus('completed');
           }, 300);
         });
       }
     }
-  }, [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing]);
+  }, [clearSequenceTimers, scheduleTimer, tryEnterActiveBreathing, updateStatus]);
 
   const toggleAmbience = useCallback(() => {
     const nextEnabled = !ambienceEnabledRef.current;

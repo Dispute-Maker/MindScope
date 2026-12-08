@@ -203,11 +203,17 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         hasMoved: false,
       };
 
+      let cachedVw = Math.max(1, window.innerWidth);
+      let cachedVh = Math.max(1, window.innerHeight);
+
+      const onResize = () => {
+        cachedVw = Math.max(1, window.innerWidth);
+        cachedVh = Math.max(1, window.innerHeight);
+      };
+
       const updatePointerFromClient = (clientX: number, clientY: number) => {
-        const vw = Math.max(1, window.innerWidth);
-        const vh = Math.max(1, window.innerHeight);
-        pointer.x = Math.max(0, Math.min(100, (clientX / vw) * 100));
-        pointer.y = Math.max(0, Math.min(100, (clientY / vh) * 100));
+        pointer.x = Math.max(0, Math.min(100, (clientX / cachedVw) * 100));
+        pointer.y = Math.max(0, Math.min(100, (clientY / cachedVh) * 100));
         pointer.lastActiveAt = performance.now();
         pointer.hasMoved = true;
       };
@@ -218,18 +224,14 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         }
       };
 
-      const onMouseMove = (e: MouseEvent) => {
-        updatePointerFromClient(e.clientX, e.clientY);
-      };
-
       const onTouchReact = (e: TouchEvent) => {
         const touch = e.touches[0];
         if (!touch) return;
         updatePointerFromClient(touch.clientX, touch.clientY);
       };
 
+      window.addEventListener('resize', onResize, { passive: true });
       window.addEventListener('pointermove', onPointerMove, { passive: true });
-      window.addEventListener('mousemove', onMouseMove, { passive: true });
       window.addEventListener('touchstart', onTouchReact, { passive: true });
       window.addEventListener('touchmove', onTouchReact, { passive: true });
 
@@ -432,8 +434,8 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
       return () => {
         document.removeEventListener('visibilitychange', handleVisibility);
         if (rafId) cancelAnimationFrame(rafId);
+        window.removeEventListener('resize', onResize);
         window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('touchstart', onTouchReact);
         window.removeEventListener('touchmove', onTouchReact);
       };

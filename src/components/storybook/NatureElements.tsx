@@ -1,10 +1,10 @@
 import React from 'react';
 
 /**
- * Hand-drawn flowering tree directly inspired by the Lucy Grossmith countryside artwork:
+ * Hand-drawn MindScope storybook flowering tree:
  * dark sepia ink trunk and delicate forked twigs crowned with airy blush-pink watercolor
  * washes and scattered tiny cream & rose blossom dots.
- * Now features subtle, staggered crown & branch sway so each tree breathes independently.
+ * Features subtle, staggered crown & branch sway so each tree breathes independently.
  */
 export const BlossomTree: React.FC<{
   x: number;
@@ -821,7 +821,7 @@ export const MeadowSignpost: React.FC<{ label?: string; className?: string }> = 
   className = '',
 }) => (
   <svg viewBox="0 0 210 130" className={className} aria-hidden="true">
-    <g filter="url(#pencil-wobble)">
+    <g>
       <path
         d="M96 36 L94 122 M106 36 L108 122"
         stroke="#6B5443"

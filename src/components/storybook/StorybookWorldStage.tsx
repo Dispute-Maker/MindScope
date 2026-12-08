@@ -361,7 +361,11 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
             <WildflowerMeadowLayer density={0.94} />
           </g>
           {meadowBloom > 0.08 && (
-            <g transform={`translate(${foregroundShiftX * 0.08 + 26}, 16)`} opacity={meadowBloom * 0.72}>
+            <g
+              className="hidden sm:block"
+              transform={`translate(${foregroundShiftX * 0.08 + 26}, 16)`}
+              opacity={meadowBloom * 0.72}
+            >
               <WildflowerMeadowLayer density={0.85} />
             </g>
           )}
@@ -676,9 +680,91 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     };
   }, [reducedMotion]);
 
+  // Under prefers-reduced-motion, snap character positions cleanly on state/scroll changes without running a 60fps loop
+  useEffect(() => {
+    if (!reducedMotion) return;
+
+    const applyReducedPositions = () => {
+      const vw = window.innerWidth;
+      const isCompact = vw < 1024;
+      const isNarrowMobile = vw < 640;
+      const bStatus = slowBreathing.status;
+      const isInBreathingMode = bStatus !== 'idle';
+      const isScrollingToQuiz = !isInBreathingMode && scrollProgress >= 0.14;
+
+      let gx = 75;
+      let gy = isCompact ? 76 : 71;
+      let gScale = isCompact ? 0.94 : 1.04;
+      let px = 63.5;
+      let py = gy + 6.5;
+      let pScale = gScale * 0.9;
+      let nextGPose: GirlPose = 'curious';
+      let nextPPose: PuppyPose = 'curious';
+
+      if (isInBreathingMode) {
+        gx = 66;
+        gy = isNarrowMobile ? 76.5 : isCompact ? 74.5 : 71.5;
+        gScale = isNarrowMobile ? 0.92 : isCompact ? 0.96 : 1.05;
+        px = isNarrowMobile ? 81.5 : isCompact ? 79.5 : 76.8;
+        py = isNarrowMobile ? 80.5 : isCompact ? 79.0 : 77.4;
+        pScale = isNarrowMobile ? 0.82 : isCompact ? 0.86 : 0.94;
+        nextGPose = bStatus === 'approaching' ? 'resting' : 'slow_breathing';
+        nextPPose = 'sitting';
+      } else if (isScrollingToQuiz) {
+        const walkProgress = smoothstep(0.14, 0.78, scrollProgress);
+        const quizTreeGirlX = isCompact ? 84 : 85.5;
+        const quizTreeGirlY = isCompact ? 84 : 76.5;
+        const quizTreePuppyX = isCompact ? 68 : 75;
+        const quizTreePuppyY = isCompact ? 88 : 82;
+
+        gx = lerp(75, quizTreeGirlX, walkProgress);
+        gy = lerp(71, quizTreeGirlY, walkProgress);
+        gScale = lerp(1.03, isCompact ? 0.82 : 0.93, walkProgress);
+        px = lerp(63.5, quizTreePuppyX, walkProgress);
+        py = lerp(77.5, quizTreePuppyY, walkProgress);
+        pScale = lerp(0.92, isCompact ? 0.74 : 0.85, walkProgress);
+        nextGPose = scrollProgress >= 0.68 ? 'reflecting' : 'idle';
+        nextPPose = scrollProgress >= 0.68 ? 'sleeping' : 'sitting';
+      }
+
+      if (girlContainerRef.current) {
+        girlContainerRef.current.style.transform = `translate3d(${gx.toFixed(2)}vw, ${gy.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${gScale.toFixed(3)})`;
+      }
+      if (puppyContainerRef.current) {
+        puppyContainerRef.current.style.transform = `translate3d(${px.toFixed(2)}vw, ${py.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
+      }
+
+      setGirlPose(nextGPose);
+      setPuppyPose(nextPPose);
+      setGirlFacing('left');
+      setPuppyFacing('left');
+      setGirlAnchorX(Math.round(gx));
+      setHeadTilt(0);
+      setPuppyJumpArc(0);
+
+      if (bStatus === 'approaching') {
+        onBreathingSpotReachedRef.current();
+      }
+    };
+
+    applyReducedPositions();
+    window.addEventListener('resize', applyReducedPositions, { passive: true });
+    return () => {
+      window.removeEventListener('resize', applyReducedPositions);
+    };
+  }, [reducedMotion, slowBreathing.status, scrollProgress]);
+
   // Unified continuous physics loop (60fps compositor transforms + isolated character stride updates,
   // zero background re-renders, visibility-aware pausing when tab is hidden)
   useEffect(() => {
+    if (reducedMotion) return;
+
+    let cachedVw = window.innerWidth;
+    const onResize = () => {
+      cachedVw = window.innerWidth;
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+
     const girl = {
       x: 75,
       y: 71,
@@ -716,6 +802,8 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     let committedPuppyPose: PuppyPose = 'curious';
     let committedGirlFacing: 'left' | 'right' = 'left';
     let committedPuppyFacing: 'left' | 'right' = 'left';
+    let committedWalkPhase = 0;
+    let committedPuppyWalkPhase = 0;
     let committedAnchorX = 75;
     let committedHeadTilt = 0;
     let committedJumpArc = 0;
@@ -739,7 +827,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         bStatus === 'completed';
       const isInBreathingMode = bStatus !== 'idle';
       const lead = leadButterflyRef.current;
-      const vw = window.innerWidth;
+      const vw = cachedVw;
       const isCompact = vw < 1024;
       const isNarrowMobile = vw < 640;
 
@@ -1116,10 +1204,12 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         setPuppyFacing(puppy.facing);
       }
 
-      if (girlStepping) {
+      if (girlStepping && Math.abs(girl.stride - committedWalkPhase) >= 0.06) {
+        committedWalkPhase = girl.stride;
         setWalkPhase(girl.stride);
       }
-      if (puppyStepping) {
+      if (puppyStepping && Math.abs(puppy.stride - committedPuppyWalkPhase) >= 0.06) {
+        committedPuppyWalkPhase = puppy.stride;
         setPuppyWalkPhase(puppy.stride);
       }
 
@@ -1165,6 +1255,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     startLoop();
 
     return () => {
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (rafId) cancelAnimationFrame(rafId);
     };

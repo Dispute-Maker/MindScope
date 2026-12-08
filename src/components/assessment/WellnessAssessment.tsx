@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -77,10 +77,36 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   const [reflectionSummary, setReflectionSummary] = useState<ReflectionReportSummary | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState('');
   const [emailDeliveryStatus, setEmailDeliveryStatus] = useState<EmailDeliveryStatus>('pending');
+  const [isRetryingEmail, setIsRetryingEmail] = useState(false);
+
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const submittingRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+    };
+  }, []);
 
   const isDetailsStep = stepIndex === ASSESSMENT_QUESTIONS.length;
   const currentQuestion = !isDetailsStep ? ASSESSMENT_QUESTIONS[stepIndex] : null;
   const safetyLevel = answers.safety_check;
+
+  const ensureCardTopVisible = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 76) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const isStepAnswered = (index: number): boolean => {
     if (index >= ASSESSMENT_QUESTIONS.length) {
@@ -116,12 +142,14 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     }
     setValidationError('');
     setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
+    ensureCardTopVisible();
   };
 
   const handlePrevious = () => {
     setValidationError('');
     setSubmissionError('');
     setStepIndex((prev) => Math.max(0, prev - 1));
+    ensureCardTopVisible();
   };
 
   const findFirstUnansweredStep = (): number => {
@@ -138,8 +166,8 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     return true;
   };
 
-  const submitAssessment = async () => {
-    if (submissionStatus === 'submitting') return;
+  const submitAssessment = async (isEmailRetry = false) => {
+    if (submittingRef.current || submissionStatus === 'submitting') return;
 
     const missingStep = findFirstUnansweredStep();
     if (missingStep !== -1) {
@@ -168,15 +196,41 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       return;
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (isEmailRetry) {
+        setEmailDeliveryStatus('failed');
+      } else {
+        setSubmissionStatus('error');
+        setSubmissionError(
+          'You appear to be offline right now. Your answers are safely preserved — please reconnect and try sending again.'
+        );
+      }
+      return;
+    }
+
+    submittingRef.current = true;
     setValidationError('');
     setSubmissionError('');
-    setSubmissionStatus('submitting');
+    if (isEmailRetry) {
+      setIsRetryingEmail(true);
+    } else {
+      setSubmissionStatus('submitting');
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 50_000);
 
     try {
       const response = await fetch('/api/assessment', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Accept: 'application/json',
         },
         body: JSON.stringify({
           name: trimmedName,
@@ -184,16 +238,24 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           consent,
           answers,
         }),
+        signal: controller.signal,
       });
 
       const data = await response.json().catch(() => null);
+      if (!mountedRef.current) return;
 
       if (!response.ok || !data?.success) {
-        setSubmissionStatus('error');
-        setSubmissionError(
-          data?.error ||
-            'We could not confirm delivery of your reflection just now. Your answers are preserved below so you can try again safely.'
-        );
+        if (isEmailRetry) {
+          setEmailDeliveryStatus('failed');
+        } else {
+          setSubmissionStatus('error');
+          setSubmissionError(
+            data?.error ||
+              (response.status === 429
+                ? 'Too many submissions in a short window. Your answers are preserved — please wait a few minutes and try again.'
+                : 'We could not confirm delivery of your reflection just now. Your answers are preserved below so you can try again safely.')
+          );
+        }
         return;
       }
 
@@ -201,11 +263,30 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       setSubmittedEmail(trimmedEmail);
       setEmailDeliveryStatus(resolveEmailDeliveryStatus(data));
       setSubmissionStatus('success');
-    } catch {
-      setSubmissionStatus('error');
-      setSubmissionError(
-        'It looks like the connection was interrupted before your reflection could be sent. Your answers are safely preserved — please try again.'
-      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (isAbort && !timedOut) return;
+
+      if (isEmailRetry) {
+        setEmailDeliveryStatus('failed');
+      } else {
+        setSubmissionStatus('error');
+        setSubmissionError(
+          timedOut
+            ? 'The report delivery service took a little too long to respond. Your answers are safely preserved — please try sending again.'
+            : 'It looks like the connection was interrupted before your reflection could be sent. Your answers are safely preserved — please try again.'
+        );
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      submittingRef.current = false;
+      if (mountedRef.current) {
+        setIsRetryingEmail(false);
+      }
     }
   };
 
@@ -219,6 +300,11 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   };
 
   const handleReset = () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+    submittingRef.current = false;
     setAnswers(INITIAL_ANSWERS);
     setName('');
     setEmail('');
@@ -229,6 +315,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     setReflectionSummary(null);
     setSubmittedEmail('');
     setEmailDeliveryStatus('pending');
+    setIsRetryingEmail(false);
     setSubmissionStatus('idle');
   };
 
@@ -238,7 +325,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     const registeredEmail = submittedEmail || email.trim();
 
     return (
-      <div className="storybook-sheet mx-auto w-full max-w-xl px-5 py-7 sm:px-8 sm:py-8">
+      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-24 px-5 py-7 sm:px-8 sm:py-8">
         <SketchFrame variant="folio" />
         <SketchCornerSprig
           variant="blossom"
@@ -375,6 +462,25 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     <span className="truncate font-semibold text-[#29221d]">{registeredEmail}</span>
                   </p>
                 )}
+                {emailDeliveryStatus === 'failed' && (
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      disabled={isRetryingEmail}
+                      onClick={() => void submitAssessment(true)}
+                      className="btn-storybook btn-storybook-secondary btn-shape-c min-h-[36px] gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+                    >
+                      {isRetryingEmail ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          Retrying email delivery...
+                        </>
+                      ) : (
+                        'Retry email delivery'
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -399,7 +505,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   }
 
   return (
-    <div className="storybook-sheet mx-auto w-full max-w-2xl px-5 py-7 sm:px-10 sm:py-10">
+    <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-2xl scroll-mt-24 px-5 py-7 sm:px-10 sm:py-10">
       <SketchFrame variant="folio" />
       <SketchCornerSprig
         variant="leaf"

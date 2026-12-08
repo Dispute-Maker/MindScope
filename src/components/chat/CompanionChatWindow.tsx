@@ -18,8 +18,20 @@ interface CompanionChatWindowProps {
 export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.memo(
   ({ chat, reducedMotion }) => {
     const [draft, setDraft] = useState('');
+    const [isMobileViewport, setIsMobileViewport] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-    const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const submittingGuardRef = useRef(false);
+
+    // Track mobile viewport state reactively for accurate modal semantics & scroll locking
+    useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const mq = window.matchMedia('(max-width: 639px)');
+      const sync = () => setIsMobileViewport(mq.matches);
+      sync();
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }, []);
 
     // Close on Escape key without destroying conversation history
     useEffect(() => {
@@ -36,33 +48,37 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
 
     // Prevent background page scrolling on mobile viewports where chat acts as a modal
     useEffect(() => {
-      if (!chat.isOpen) return;
-      const isMobile = window.matchMedia('(max-width: 639px)').matches;
-      if (!isMobile) return;
+      if (!chat.isOpen || !isMobileViewport) return;
 
       const prevOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = prevOverflow;
       };
-    }, [chat.isOpen]);
+    }, [chat.isOpen, isMobileViewport]);
 
-    // Auto-focus message input gently when opened
+    // Auto-focus message input gently when opened on desktop (avoid forcing mobile keyboard jump)
     useEffect(() => {
-      if (!chat.isOpen) return;
+      if (!chat.isOpen || isMobileViewport) return;
       const timer = window.setTimeout(() => {
         textareaRef.current?.focus();
       }, 120);
       return () => window.clearTimeout(timer);
-    }, [chat.isOpen]);
+    }, [chat.isOpen, isMobileViewport]);
 
-    // Auto-scroll smoothly to the latest message or typing indicator
+    // Scroll strictly inside the message list container (never scrolls the parent page)
     useEffect(() => {
       if (!chat.isOpen) return;
-      messagesEndRef.current?.scrollIntoView({
-        behavior: reducedMotion ? 'auto' : 'smooth',
-        block: 'end',
+      const container = scrollContainerRef.current;
+      if (!container) return;
+
+      const rafId = requestAnimationFrame(() => {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior: reducedMotion ? 'auto' : 'smooth',
+        });
       });
+      return () => cancelAnimationFrame(rafId);
     }, [chat.isOpen, chat.messages, chat.isSending, chat.errorMessage, reducedMotion]);
 
     // Auto-resize multiline textarea up to 4 comfortable lines
@@ -76,12 +92,26 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
     const handleSubmit = async (e?: React.FormEvent) => {
       e?.preventDefault();
       const text = draft.trim();
-      if (!text || chat.isSending) return;
+      if (!text || chat.isSending || submittingGuardRef.current) return;
+
+      submittingGuardRef.current = true;
       setDraft('');
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
-      await chat.sendMessage(text);
+      try {
+        await chat.sendMessage(text);
+      } finally {
+        submittingGuardRef.current = false;
+      }
+    };
+
+    const handleNewConversation = () => {
+      setDraft('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
+      chat.startNewConversation();
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -107,7 +137,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
         <section
           role="dialog"
           aria-label="MindScope Companion chat"
-          aria-modal="false"
+          aria-modal={isMobileViewport}
           className="fixed inset-x-2.5 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] flex flex-col overflow-hidden rounded-[22px_15px_24px_16px/16px_22px_15px_20px] border-[1.5px] border-[#68794F]/38 bg-[#F3F0E6] text-[#302E26] shadow-[4px_6px_0_rgba(74,60,48,0.14),0_22px_48px_-20px_rgba(48,46,38,0.35)] sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[min(570px,calc(100dvh-6rem))] sm:w-[min(400px,calc(100vw-3rem))]"
           style={{
             backgroundImage:
@@ -131,14 +161,6 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                   >
                     <StorybookGirl pose="curious" facing="left" reducedMotion />
                   </div>
-                  {/* Show a subtle status dot ONLY when live connection status is actually known */}
-                  {chat.connectionState === 'connected' && (
-                    <span
-                      title="Connected"
-                      aria-label="Connected"
-                      className="absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-[#FFFCF5] bg-[#68794F]"
-                    />
-                  )}
                 </div>
 
                 <div className="min-w-0">
@@ -155,7 +177,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                 {hasUserMessages && (
                   <button
                     type="button"
-                    onClick={chat.startNewConversation}
+                    onClick={handleNewConversation}
                     aria-label="Start a new conversation"
                     title="New conversation"
                     className="btn-storybook btn-storybook-ghost btn-shape-c h-8 w-8 text-[#5c5749]"
@@ -191,9 +213,10 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
             </div>
           </header>
 
-          {/* Scrollable Message Thread */}
+          {/* Scrollable Message Thread (isolated scroll container prevents parent page jumps) */}
           <div
-            className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4"
+            ref={scrollContainerRef}
+            className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4"
             aria-live="polite"
           >
             {chat.messages.map((msg) => {
@@ -218,7 +241,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                       type="button"
                       onClick={() => void chat.retryMessage(msg.id)}
                       disabled={chat.isSending}
-                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#8c4f4a] underline decoration-[#D8A6A0] underline-offset-2 hover:text-[#6e3834] disabled:opacity-50"
+                      className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[#8c4f4a] underline decoration-[#D8A6A0] underline-offset-2 hover:text-[#6e3834] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Not delivered · Tap to retry
                     </button>
@@ -227,7 +250,7 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
               );
             })}
 
-            {/* Typing indicator while awaiting real AI Agent response */}
+            {/* Typing indicator while awaiting AI Agent response */}
             {chat.isSending && (
               <div className="flex items-start" aria-label="MindScope Companion is typing">
                 <div className="inline-flex items-center gap-1.5 rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#E9EEDC]/80 px-3.5 py-2.5 shadow-[1.5px_2px_0_rgba(74,60,48,0.06)]">
@@ -262,8 +285,6 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
                 <span>{chat.errorMessage}</span>
               </div>
             )}
-
-            <div ref={messagesEndRef} />
           </div>
 
           {/* Input Footer */}

@@ -1,0 +1,1234 @@
+// server.ts
+import "dotenv/config";
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { GoogleGenAI } from "@google/genai";
+
+// src/lib/assessmentData.ts
+var ASSESSMENT_QUESTIONS = [
+  {
+    id: "emotional_state",
+    stepLabel: "Emotional weather",
+    prompt: "How have you been feeling emotionally lately?",
+    subtext: "Notice your general mood over the past little while, without judging it.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very heavy", hint: "Often low or weighed down" },
+      { value: 2, label: "A bit unsettled", hint: "More hard days than calm ones" },
+      { value: 3, label: "In between", hint: "A mix of bright and cloudy moments" },
+      { value: 4, label: "Mostly steady", hint: "Generally grounded and okay" },
+      { value: 5, label: "Warm and bright", hint: "Feeling peaceful and uplifted" }
+    ]
+  },
+  {
+    id: "stress_frequency",
+    stepLabel: "Stress & pace",
+    prompt: "How often have you felt stressed or overwhelmed?",
+    subtext: "Think about how frequently life has felt like a little too much at once.",
+    type: "scale",
+    required: true,
+    reverseScored: true,
+    scaleOptions: [
+      { value: 1, label: "Rarely", hint: "Almost never overwhelmed" },
+      { value: 2, label: "Occasionally", hint: "Once in a while, easy to recover" },
+      { value: 3, label: "Sometimes", hint: "A few times a week" },
+      { value: 4, label: "Often", hint: "Most days feel stretched thin" },
+      { value: 5, label: "Nearly always", hint: "Carrying constant pressure" }
+    ]
+  },
+  {
+    id: "sleep_quality",
+    stepLabel: "Rest & sleep",
+    prompt: "How would you describe your sleep quality?",
+    subtext: "Consider both falling asleep and how rested you feel in the morning.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very restless", hint: "Hard to sleep or waking tired" },
+      { value: 2, label: "Light & broken", hint: "Often tossing or short on rest" },
+      { value: 3, label: "Mixed", hint: "Some good nights, some restless" },
+      { value: 4, label: "Mostly restful", hint: "Usually waking refreshed" },
+      { value: 5, label: "Deep & restorative", hint: "Sleeping soundly and well" }
+    ]
+  },
+  {
+    id: "energy_level",
+    stepLabel: "Daily vitality",
+    prompt: "How has your energy level been recently?",
+    subtext: "Notice how much gentle momentum you have for your usual days.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very depleted", hint: "Running close to empty" },
+      { value: 2, label: "Low", hint: "Tiring easily through the day" },
+      { value: 3, label: "Moderate", hint: "Enough for essentials, dips later" },
+      { value: 4, label: "Steady", hint: "Comfortable energy most days" },
+      { value: 5, label: "Vibrant", hint: "Feeling lively and replenished" }
+    ]
+  },
+  {
+    id: "concentration",
+    stepLabel: "Clarity & focus",
+    prompt: "How easily can you concentrate on everyday activities?",
+    subtext: "Reading, conversations, small tasks, or staying present with what you are doing.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very difficult", hint: "Mind feels foggy or pulled away" },
+      { value: 2, label: "Often distracted", hint: "Takes extra effort to stay on track" },
+      { value: 3, label: "Manageable", hint: "Focused in stretches, drifts at times" },
+      { value: 4, label: "Fairly clear", hint: "Can settle into tasks easily" },
+      { value: 5, label: "Clear & present", hint: "Easy to engage deeply" }
+    ]
+  },
+  {
+    id: "worry_anxiety",
+    stepLabel: "Quiet mind",
+    prompt: "How often do you experience excessive worry or anxiety?",
+    subtext: "Racing thoughts, restlessness, or anticipating the worst even in calm moments.",
+    type: "scale",
+    required: true,
+    reverseScored: true,
+    scaleOptions: [
+      { value: 1, label: "Rarely", hint: "Mind feels mostly at ease" },
+      { value: 2, label: "Occasionally", hint: "Mild moments that pass quickly" },
+      { value: 3, label: "Sometimes", hint: "Noticeable worry several times a week" },
+      { value: 4, label: "Frequently", hint: "Hard to quiet racing thoughts" },
+      { value: 5, label: "Almost constantly", hint: "Persistent tension or unease" }
+    ]
+  },
+  {
+    id: "emotional_expression",
+    stepLabel: "Openness",
+    prompt: "How comfortable do you feel expressing your emotions?",
+    subtext: "Whether through words, writing, or sharing honestly with someone you trust.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very guarded", hint: "Usually keep everything bottled inside" },
+      { value: 2, label: "Hesitant", hint: "Hard to put feelings into words" },
+      { value: 3, label: "Sometimes open", hint: "Depends on the feeling or moment" },
+      { value: 4, label: "Mostly comfortable", hint: "Can share honestly when it matters" },
+      { value: 5, label: "Very open", hint: "At ease naming and sharing feelings" }
+    ]
+  },
+  {
+    id: "social_support",
+    stepLabel: "Connection",
+    prompt: "How supported do you feel by people around you?",
+    subtext: "Feeling understood, cared for, or knowing someone would listen if you reached out.",
+    type: "scale",
+    required: true,
+    scaleOptions: [
+      { value: 1, label: "Very alone", hint: "Feeling disconnected right now" },
+      { value: 2, label: "A little isolated", hint: "Wish I had more closeness" },
+      { value: 3, label: "Somewhat supported", hint: "A few people, though not always close" },
+      { value: 4, label: "Well supported", hint: "People I can lean on" },
+      { value: 5, label: "Deeply supported", hint: "Surrounded by warmth and care" }
+    ]
+  },
+  {
+    id: "daily_impact",
+    stepLabel: "Everyday rhythm",
+    prompt: "How much have your emotions affected your daily activities?",
+    subtext: "Work, studies, routines, hobbies, or simple everyday enjoyment.",
+    type: "scale",
+    required: true,
+    reverseScored: true,
+    scaleOptions: [
+      { value: 1, label: "Not at all", hint: "Daily life flows comfortably" },
+      { value: 2, label: "Slightly", hint: "Small ripples, mostly manageable" },
+      { value: 3, label: "Moderately", hint: "Some tasks feel noticeably harder" },
+      { value: 4, label: "Significantly", hint: "Getting in the way of regular routines" },
+      { value: 5, label: "Deeply", hint: "Making everyday life feel very hard" }
+    ]
+  },
+  {
+    id: "duration",
+    stepLabel: "Timeline",
+    prompt: "How long have you been experiencing these feelings?",
+    subtext: "Choose whichever timeframe feels closest to your recent experience.",
+    type: "choice",
+    required: true,
+    choiceOptions: [
+      { value: "just_a_few_days", label: "Just a few days", description: "A very recent shift" },
+      { value: "one_to_two_weeks", label: "About 1 to 2 weeks", description: "Noticeable over the past fortnight" },
+      { value: "about_a_month", label: "About a month", description: "Lingering through recent weeks" },
+      { value: "several_months", label: "Several months", description: "Part of a longer season" },
+      { value: "more_than_six_months", label: "Longer than 6 months", description: "An ongoing pattern over time" },
+      { value: "steady_overall", label: "I have been feeling mostly steady", description: "Checking in for mindful reflection" }
+    ]
+  },
+  {
+    id: "improvement_goal",
+    stepLabel: "Gentle intention",
+    prompt: "What is one thing you would like to improve in your life right now?",
+    subtext: "Optional \u2014 even a single honest sentence is plenty.",
+    type: "text",
+    required: false,
+    placeholder: "For example: sleeping more peacefully, slowing down my evenings, or feeling less stretched thin..."
+  },
+  {
+    id: "safety_check",
+    stepLabel: "Your safety",
+    prompt: "Before we prepare your reflection, are you feeling safe right now?",
+    subtext: "This question is kept separate from your wellness reflection so we can offer immediate care if you need support right now.",
+    type: "safety",
+    required: true,
+    choiceOptions: [
+      {
+        value: "safe",
+        label: "Yes, I feel safe right now",
+        description: "I am not experiencing thoughts of self-harm."
+      },
+      {
+        value: "difficult_thoughts_safe",
+        label: "I have had some heavy thoughts lately, though I am safe right now",
+        description: "I would appreciate seeing supportive resources alongside my reflection."
+      },
+      {
+        value: "unsafe_or_self_harm",
+        label: "I am currently feeling unsafe or having thoughts of self-harm",
+        description: "Please show me immediate, compassionate crisis support right away."
+      }
+    ]
+  }
+];
+var DURATION_LABELS = {
+  just_a_few_days: "Just a few days",
+  one_to_two_weeks: "About 1 to 2 weeks",
+  about_a_month: "About a month",
+  several_months: "Several months",
+  more_than_six_months: "Longer than 6 months",
+  steady_overall: "Feeling mostly steady overall"
+};
+function getScaleLabel(id, value) {
+  if (!value) return "";
+  const question = ASSESSMENT_QUESTIONS.find((q) => q.id === id);
+  const option = question?.scaleOptions?.find((o) => o.value === value);
+  return option ? `${option.label} (${value}/5)` : `${value}/5`;
+}
+function buildGroundedReflection(name, answers) {
+  const safeName = name.trim() || "Friend";
+  const mood = answers.emotional_state ?? 3;
+  const stress = answers.stress_frequency ?? 3;
+  const sleep = answers.sleep_quality ?? 3;
+  const energy = answers.energy_level ?? 3;
+  const focus = answers.concentration ?? 3;
+  const worry = answers.worry_anxiety ?? 3;
+  const expression = answers.emotional_expression ?? 3;
+  const support = answers.social_support ?? 3;
+  const impact = answers.daily_impact ?? 3;
+  const durationLabel = DURATION_LABELS[answers.duration] || "recent weeks";
+  const goal = answers.improvement_goal.trim();
+  const normalizedValues = [
+    mood,
+    6 - stress,
+    sleep,
+    energy,
+    focus,
+    6 - worry,
+    expression,
+    support,
+    6 - impact
+  ];
+  const avgComfort = normalizedValues.reduce((sum, v) => sum + v, 0) / normalizedValues.length;
+  const introduction = `Dear ${safeName}, thank you for pausing beneath the flowering tree to check in with yourself. Taking even a few quiet minutes to notice how you are genuinely doing is a meaningful act of care.`;
+  let emotionalWellbeingSummary = "";
+  if (avgComfort >= 3.8) {
+    emotionalWellbeingSummary = `Your responses point to a relatively grounded season overall, with your emotional mood described as "${getScaleLabel("emotional_state", mood)}" and your recent timeframe noted as "${durationLabel.toLowerCase()}."`;
+  } else if (avgComfort >= 2.7) {
+    emotionalWellbeingSummary = `Your responses describe a mixed, human season\u2014some areas feel manageable while others are asking for gentler pacing. You described your recent mood as "${getScaleLabel("emotional_state", mood)}" over "${durationLabel.toLowerCase()}."`;
+  } else {
+    emotionalWellbeingSummary = `You have been carrying quite a lot lately. You shared that your emotional mood has felt "${getScaleLabel("emotional_state", mood)}" over "${durationLabel.toLowerCase()}," and it makes complete sense to feel stretched when several areas feel heavy at once.`;
+  }
+  let stressAndEmotionalPatterns = "";
+  if (stress >= 4 || worry >= 4) {
+    stressAndEmotionalPatterns = `You noted noticeable pressure in your nervous system, rating stress as "${getScaleLabel("stress_frequency", stress)}" and worry as "${getScaleLabel("worry_anxiety", worry)}." When stress and worry stay elevated together, your mind works overtime trying to anticipate what comes next.`;
+  } else if (stress <= 2 && worry <= 2) {
+    stressAndEmotionalPatterns = `You shared that stress ("${getScaleLabel("stress_frequency", stress)}") and worry ("${getScaleLabel("worry_anxiety", worry)}") have stayed relatively light recently, leaving room for steadier emotional balance.`;
+  } else {
+    stressAndEmotionalPatterns = `Stress ("${getScaleLabel("stress_frequency", stress)}") and worry ("${getScaleLabel("worry_anxiety", worry)}") appear to ebb and flow for you\u2014present at times, yet not always overwhelming.`;
+  }
+  let sleepAndEnergyObservations = "";
+  if (sleep <= 2 && energy <= 2) {
+    sleepAndEnergyObservations = `Both sleep ("${getScaleLabel("sleep_quality", sleep)}") and daily energy ("${getScaleLabel("energy_level", energy)}") were rated on the lower side. When rest is disrupted, even small daily decisions naturally require more effort.`;
+  } else if (sleep >= 4 && energy >= 4) {
+    sleepAndEnergyObservations = `Restorative sleep ("${getScaleLabel("sleep_quality", sleep)}") and steady vitality ("${getScaleLabel("energy_level", energy)}") stand out as meaningful anchors supporting your day-to-day rhythm.`;
+  } else {
+    sleepAndEnergyObservations = `You described sleep as "${getScaleLabel("sleep_quality", sleep)}" and energy as "${getScaleLabel("energy_level", energy)}." Paying gentle attention to evening wind-down cues can help bridge any gap between rest and daytime energy.`;
+  }
+  let concentrationAndDailyLife = "";
+  if (focus <= 2 || impact >= 4) {
+    concentrationAndDailyLife = `With concentration rated "${getScaleLabel("concentration", focus)}" and emotional impact on everyday life rated "${getScaleLabel("daily_impact", impact)}," your emotions are noticeably coloring your daily routine right now. Breaking tasks into smaller, kinder steps can soften that friction.`;
+  } else {
+    concentrationAndDailyLife = `You shared that concentration feels "${getScaleLabel("concentration", focus)}" and emotions have affected daily activities at "${getScaleLabel("daily_impact", impact)}." Protecting pockets of unhurried focus can help keep this rhythm steady.`;
+  }
+  const strengths = [];
+  if (mood >= 4) strengths.push("A warm, steady emotional baseline that you can continue to nurture.");
+  if (stress <= 2) strengths.push("A sustainable relationship with everyday stress and pressure.");
+  if (sleep >= 4) strengths.push("Restorative sleep habits that support both clarity and resilience.");
+  if (energy >= 4) strengths.push("Healthy recent energy levels to carry into the things you care about.");
+  if (focus >= 4) strengths.push("Clear focus and presence during everyday activities.");
+  if (worry <= 2) strengths.push("A relatively calm mind with space between passing thoughts.");
+  if (expression >= 4) strengths.push("Comfort expressing your feelings honestly rather than bottling them up.");
+  if (support >= 4) strengths.push("A meaningful sense of support from people in your life.");
+  if (impact <= 2) strengths.push("Ability to stay engaged with your regular everyday routines.");
+  if (strengths.length === 0) {
+    strengths.push("Honest self-awareness\u2014pausing to name how you truly feel is a quiet strength in itself.");
+    strengths.push("Willingness to slow down and give yourself a moment of care.");
+  }
+  const areasForAttention = [];
+  if (mood <= 2) areasForAttention.push("Your emotional mood has felt heavy lately and deserves extra gentleness.");
+  if (stress >= 4) areasForAttention.push("Frequent feelings of stress or overwhelm may be signaling a need to lighten your load where possible.");
+  if (sleep <= 2) areasForAttention.push("Restless or light sleep may be quietly draining your emotional reserves.");
+  if (energy <= 2) areasForAttention.push("Low energy suggests your body and mind may be asking for deeper pauses.");
+  if (focus <= 2) areasForAttention.push("Difficulty concentrating can be a natural companion to mental fatigue or worry.");
+  if (worry >= 4) areasForAttention.push("Recurring worry or anxiety may benefit from grounding practices or talking things through aloud.");
+  if (expression <= 2) areasForAttention.push("Keeping emotions guarded can feel heavy over time\u2014small private outlets like brief journaling can help.");
+  if (support <= 2) areasForAttention.push("Feeling under-supported can make hard weeks feel longer; even one low-pressure check-in with someone kind can ease isolation.");
+  if (impact >= 4) areasForAttention.push("Emotions have been noticeably affecting daily routines, which is a gentle cue to simplify expectations.");
+  if (areasForAttention.length === 0) {
+    areasForAttention.push("Maintaining small restorative pauses even during steadier seasons helps protect long-term balance.");
+  }
+  const selfCareSuggestions = [];
+  if (stress >= 3 || worry >= 3) {
+    selfCareSuggestions.push("Return to 3 slow rounds of 4-3-5 breathing (inhale 4, hold 3, exhale 5) whenever your shoulders tighten or thoughts speed up.");
+  }
+  if (sleep <= 3 || energy <= 3) {
+    selfCareSuggestions.push("Try a soft 20-minute screen-free transition before bed\u2014dim light, warm tea, or quiet reading\u2014to signal safety to your nervous system.");
+  }
+  if (expression <= 3) {
+    selfCareSuggestions.push("Spend two unedited minutes writing down three honest words for how today felt, with no need to solve them.");
+  }
+  if (support <= 3) {
+    selfCareSuggestions.push("Consider sending one simple message to a friend or family member you feel comfortable around, just to share a small moment of connection.");
+  }
+  if (focus <= 3 || impact >= 3) {
+    selfCareSuggestions.push("Choose just one gentle priority for the morning and allow smaller tasks to wait without guilt.");
+  }
+  if (selfCareSuggestions.length < 3) {
+    selfCareSuggestions.push("Take a short unhurried walk outdoors without headphones, noticing three natural details\u2014light, breeze, or leaves.");
+  }
+  const goalClause = goal ? ` You mentioned wanting to focus on: "${goal}". Consider taking one tiny, kind step toward that this week rather than trying to change everything overnight.` : " Consider choosing one small, nourishing habit this week\u2014not as another chore, but as a kindness to yourself.";
+  const encouragingNextSteps = `Remember that wellbeing is not a test to pass; it shifts like countryside weather.${goalClause} If heavy feelings have lasted for several weeks or feel difficult to carry alone, speaking with a qualified counselor, therapist, or healthcare professional can offer warm, personalized support.`;
+  const disclaimer = "MindScope is a self-reflection and wellness experience, not a medical or diagnostic service. This reflection summarizes the answers you shared for personal insight only and does not diagnose any condition or replace professional mental healthcare.";
+  return {
+    introduction,
+    emotionalWellbeingSummary,
+    stressAndEmotionalPatterns,
+    sleepAndEnergyObservations,
+    concentrationAndDailyLife,
+    strengths,
+    areasForAttention,
+    selfCareSuggestions,
+    encouragingNextSteps,
+    disclaimer
+  };
+}
+
+// server.ts
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = path.dirname(__filename);
+var IS_PRODUCTION = process.env.NODE_ENV === "production";
+function parsePort(raw) {
+  const num = Number(raw);
+  if (Number.isInteger(num) && num >= 1 && num <= 65535) {
+    return num;
+  }
+  return 3e3;
+}
+var PORT = parsePort(process.env.PORT);
+function normalizeConfiguredOrigin(raw) {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+function normalizeConfiguredAppUrl(raw) {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+var CONFIGURED_APP_URL = normalizeConfiguredAppUrl(process.env.APP_URL);
+var ALLOWED_CORS_ORIGINS = new Set(
+  [
+    normalizeConfiguredOrigin(process.env.APP_URL),
+    ...process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(",").map((entry) => normalizeConfiguredOrigin(entry)) : []
+  ].filter((origin) => Boolean(origin))
+);
+var ttsAi = process.env.GEMINI_API_KEY?.trim() ? new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY.trim(),
+  apiVersion: "v1beta",
+  httpOptions: {
+    headers: {
+      "User-Agent": "MindScope/1.0"
+    }
+  }
+}) : null;
+var VOICE_CUE_LIBRARY = {
+  welcome: {
+    text: "Let's take a little moment for ourselves.",
+    style: "Young, gentle feminine companion voice. Soft, warm, friendly, natural human speech, unhurried and comforting like a kind companion sitting in a peaceful garden. Not theatrical, not robotic, not high-pitched cartoon."
+  },
+  inhale: {
+    text: "Breathe in slowly...",
+    style: "Young, gentle feminine companion voice. Soft, calm, warm and unhurried with natural gentle pacing. Reassuring and soothing without sounding dramatic."
+  },
+  hold: {
+    text: "And gently hold...",
+    style: "Young, gentle feminine companion voice. Quiet, tender, reassuring and steady with natural soft warmth. Brief and unhurried."
+  },
+  exhale: {
+    text: "Now, breathe out...",
+    style: "Young, gentle feminine companion voice. Warm, soft, releasing and peaceful with a smooth unhurried cadence. Comforting and natural."
+  },
+  rest: {
+    text: "Beautiful. Take your time.",
+    style: "Young, gentle feminine companion voice. Warm, softly smiling, comforting and light, spoken smoothly at a natural conversational pace with only a very brief pause so it finishes gently within two seconds."
+  },
+  completion: {
+    text: "Ahh... that feels nice. I feel a little more relaxed now.",
+    style: 'Young, gentle feminine companion voice. Begin with a soft, natural, genuine sigh of quiet relief on "Ahh...", then speak warmly, softly, and peacefully as though she just finished breathing alongside a friend and is sharing her own little moment of calm. Gentle, heartfelt, unhurried, never congratulatory, never dramatic, never robotic.'
+  }
+};
+var VOICE_CACHE_VERSION = "v1-zephyr-gentle";
+var CUE_CACHE_OVERRIDE = {
+  rest: "v2-zephyr-rest",
+  completion: "v2-zephyr-relaxed-closing"
+};
+var VOICE_CACHE_DIR = path.resolve(__dirname, ".cache", "breathing-voice");
+var voiceMemoryCache = /* @__PURE__ */ new Map();
+var voiceInFlight = /* @__PURE__ */ new Map();
+function isValidVoiceCue(value) {
+  return Object.prototype.hasOwnProperty.call(VOICE_CUE_LIBRARY, value);
+}
+async function synthesizeVoiceCue(cueId) {
+  const cachedMem = voiceMemoryCache.get(cueId);
+  if (cachedMem) return cachedMem;
+  const versionTag = CUE_CACHE_OVERRIDE[cueId] ?? VOICE_CACHE_VERSION;
+  const diskPath = path.join(VOICE_CACHE_DIR, `${cueId}-${versionTag}.wav`);
+  if (fs.existsSync(diskPath)) {
+    const diskBytes = await fs.promises.readFile(diskPath);
+    if (diskBytes.length > 44) {
+      voiceMemoryCache.set(cueId, diskBytes);
+      return diskBytes;
+    }
+  }
+  const existingPromise = voiceInFlight.get(cueId);
+  if (existingPromise) return existingPromise;
+  const runPromise = (async () => {
+    if (!ttsAi) {
+      throw new Error("VOICE_UNAVAILABLE");
+    }
+    const spec = VOICE_CUE_LIBRARY[cueId];
+    const modelsToTry = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+    let lastError = null;
+    for (const model of modelsToTry) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await ttsAi.models.generateContent({
+            model,
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: spec.text,
+                    speechMetadata: {
+                      style: spec.style
+                    }
+                  }
+                ]
+              }
+            ],
+            config: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: "Zephyr" }
+                }
+              }
+            }
+          });
+          const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (!base64Audio) {
+            throw new Error("TTS returned empty audio payload.");
+          }
+          const wavBuffer = Buffer.from(base64Audio, "base64");
+          voiceMemoryCache.set(cueId, wavBuffer);
+          try {
+            await fs.promises.mkdir(VOICE_CACHE_DIR, { recursive: true });
+            await fs.promises.writeFile(diskPath, wavBuffer);
+          } catch {
+          }
+          return wavBuffer;
+        } catch (err) {
+          lastError = err;
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+        }
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("Voice synthesis failed.");
+  })();
+  voiceInFlight.set(cueId, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    voiceInFlight.delete(cueId);
+  }
+}
+var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+var SCALE_IDS = [
+  "emotional_state",
+  "stress_frequency",
+  "sleep_quality",
+  "energy_level",
+  "concentration",
+  "worry_anxiety",
+  "emotional_expression",
+  "social_support",
+  "daily_impact"
+];
+var VALID_SAFETY_VALUES = /* @__PURE__ */ new Set([
+  "safe",
+  "difficult_thoughts_safe",
+  "unsafe_or_self_harm"
+]);
+var FixedWindowRateLimiter = class {
+  constructor(windowMs, maxRequests) {
+    this.buckets = /* @__PURE__ */ new Map();
+    this.maxBuckets = 1e4;
+    this.windowMs = windowMs;
+    this.maxRequests = maxRequests;
+  }
+  check(clientKey) {
+    const now = Date.now();
+    const entry = this.buckets.get(clientKey);
+    if (!entry || entry.resetAt <= now) {
+      if (this.buckets.size >= this.maxBuckets) {
+        this.prune(now);
+        if (this.buckets.size >= this.maxBuckets) {
+          const firstKey = this.buckets.keys().next().value;
+          if (firstKey !== void 0) {
+            this.buckets.delete(firstKey);
+          }
+        }
+      }
+      this.buckets.set(clientKey, { count: 1, resetAt: now + this.windowMs });
+      return { allowed: true, retryAfterSec: 0 };
+    }
+    if (entry.count >= this.maxRequests) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1e3))
+      };
+    }
+    entry.count += 1;
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  prune(now = Date.now()) {
+    for (const [key, bucket] of this.buckets) {
+      if (bucket.resetAt <= now) {
+        this.buckets.delete(key);
+      }
+    }
+  }
+};
+var assessmentLimiter = new FixedWindowRateLimiter(15 * 60 * 1e3, 10);
+var chatLimiter = new FixedWindowRateLimiter(10 * 60 * 1e3, 40);
+var voiceLimiter = new FixedWindowRateLimiter(10 * 60 * 1e3, 60);
+var rateLimitPruneTimer = setInterval(() => {
+  const now = Date.now();
+  assessmentLimiter.prune(now);
+  chatLimiter.prune(now);
+  voiceLimiter.prune(now);
+}, 5 * 60 * 1e3);
+rateLimitPruneTimer.unref();
+var IPV4_LITERAL_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+function isPrivateOrLocalHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "0.0.0.0" || host === "::1" || host === "::" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost") || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) || /^fc|^fd|^fe80:/i.test(host)) {
+    return true;
+  }
+  if (IPV4_LITERAL_PATTERN.test(host) || host.includes(":")) {
+    return true;
+  }
+  return false;
+}
+function validateHttpsWebhookUrl(rawUrl) {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes(".") || isPrivateOrLocalHost(host)) {
+    return null;
+  }
+  return parsed.toString();
+}
+var VALIDATED_ASSESSMENT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_WEBHOOK_URL);
+var VALIDATED_CHAT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_CHAT_WEBHOOK_URL);
+function logStartupConfiguration() {
+  const warnings = [];
+  if (!VALIDATED_ASSESSMENT_WEBHOOK_URL) {
+    warnings.push(
+      process.env.N8N_WEBHOOK_URL ? "N8N_WEBHOOK_URL is invalid (must be a public HTTPS URL); wellness report delivery is disabled." : "N8N_WEBHOOK_URL is not set; wellness report delivery will return 503 until configured."
+    );
+  }
+  if (!VALIDATED_CHAT_WEBHOOK_URL) {
+    warnings.push(
+      process.env.N8N_CHAT_WEBHOOK_URL ? "N8N_CHAT_WEBHOOK_URL is invalid (must be a public HTTPS URL); companion chat is disabled." : "N8N_CHAT_WEBHOOK_URL is not set; companion chat will return 503 until configured."
+    );
+  }
+  if (!ttsAi) {
+    warnings.push(
+      "GEMINI_API_KEY is not set; guided breathing will run silently with nature ambience until configured."
+    );
+  }
+  if (process.env.APP_URL && !CONFIGURED_APP_URL) {
+    warnings.push("APP_URL is invalid; canonical URL and CORS origin allowlist ignored.");
+  }
+  if (warnings.length > 0) {
+    console.warn(`[MindScope] Configuration notice:
+  - ${warnings.join("\n  - ")}`);
+  }
+}
+function extractReplyFromObject(obj) {
+  const candidateKeys = ["output", "text", "response", "message", "reply", "content", "answer"];
+  for (const key of candidateKeys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+    return extractReplyFromObject(obj.data);
+  }
+  if (obj.json && typeof obj.json === "object" && !Array.isArray(obj.json)) {
+    return extractReplyFromObject(obj.json);
+  }
+  return null;
+}
+function parseN8nChatResponseText(rawText) {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (typeof parsed === "string") {
+      return parsed.trim() || null;
+    }
+    if (Array.isArray(parsed)) {
+      const parts = [];
+      for (const item of parsed) {
+        if (typeof item === "string" && item.trim()) {
+          parts.push(item.trim());
+        } else if (item && typeof item === "object") {
+          const found = extractReplyFromObject(item);
+          if (found) parts.push(found);
+        }
+      }
+      if (parts.length > 0) return parts.join("\n\n");
+      return null;
+    }
+    if (parsed && typeof parsed === "object") {
+      return extractReplyFromObject(parsed);
+    }
+  } catch {
+    const lines = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines.length > 0 && lines[0].startsWith("{")) {
+      const chunks = [];
+      let parsedAnyChunk = false;
+      for (const line of lines) {
+        try {
+          const obj = JSON.parse(line);
+          parsedAnyChunk = true;
+          if (obj.type === "item" && typeof obj.content === "string") {
+            chunks.push(obj.content);
+          } else if (typeof obj.output === "string") {
+            chunks.push(obj.output);
+          } else if (typeof obj.text === "string") {
+            chunks.push(obj.text);
+          }
+        } catch {
+        }
+      }
+      if (parsedAnyChunk) {
+        const joined = chunks.join("").trim();
+        return joined.length > 0 ? joined : null;
+      }
+    }
+  }
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+function validateAndSanitizeSubmission(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { valid: false, error: "Please complete the assessment before submitting." };
+  }
+  const record = body;
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  const email = typeof record.email === "string" ? record.email.trim().toLowerCase() : "";
+  const consent = record.consent === true;
+  const rawAnswers = record.answers;
+  if (name.length < 1 || name.length > 100) {
+    return { valid: false, error: "Please share your name (up to 100 characters)." };
+  }
+  if (!EMAIL_PATTERN.test(email) || email.length > 160) {
+    return {
+      valid: false,
+      error: "Please enter a valid email address so we can send your reflection."
+    };
+  }
+  if (!consent) {
+    return {
+      valid: false,
+      error: "Please confirm your consent so we can prepare and email your personalized reflection."
+    };
+  }
+  if (!rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
+    return { valid: false, error: "Assessment answers are missing." };
+  }
+  const sanitizedAnswers = {
+    emotional_state: null,
+    stress_frequency: null,
+    sleep_quality: null,
+    energy_level: null,
+    concentration: null,
+    worry_anxiety: null,
+    emotional_expression: null,
+    social_support: null,
+    daily_impact: null,
+    duration: "",
+    improvement_goal: "",
+    safety_check: ""
+  };
+  for (const id of SCALE_IDS) {
+    const val = Number(rawAnswers[id]);
+    if (!Number.isInteger(val) || val < 1 || val > 5) {
+      return {
+        valid: false,
+        error: "Please answer each reflection scale question before continuing."
+      };
+    }
+    sanitizedAnswers[id] = val;
+  }
+  const duration = typeof rawAnswers.duration === "string" ? rawAnswers.duration.trim() : "";
+  if (!Object.prototype.hasOwnProperty.call(DURATION_LABELS, duration)) {
+    return {
+      valid: false,
+      error: "Please select how long you have been experiencing these feelings."
+    };
+  }
+  sanitizedAnswers.duration = duration;
+  const improvementGoal = typeof rawAnswers.improvement_goal === "string" ? rawAnswers.improvement_goal.trim().slice(0, 1200) : "";
+  sanitizedAnswers.improvement_goal = improvementGoal;
+  const safetyCheck = typeof rawAnswers.safety_check === "string" ? rawAnswers.safety_check.trim() : "";
+  if (!VALID_SAFETY_VALUES.has(safetyCheck)) {
+    return { valid: false, error: "Please complete the safety check-in question." };
+  }
+  sanitizedAnswers.safety_check = safetyCheck;
+  return {
+    valid: true,
+    data: {
+      name,
+      email,
+      consent,
+      answers: sanitizedAnswers
+    }
+  };
+}
+function buildProductionHtml(rawHtml, appUrl) {
+  if (!appUrl) return rawHtml;
+  const safeCanonical = `${appUrl}/`;
+  const safeOgImage = `${appUrl}/og-image.png`;
+  let output = rawHtml.replace(
+    /(<meta\s+property="og:image"\s+content=")[^"]*(")/i,
+    `$1${safeOgImage}$2`
+  ).replace(
+    /(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i,
+    `$1${safeOgImage}$2`
+  );
+  const canonicalTags = [
+    `    <link rel="canonical" href="${safeCanonical}" />`,
+    `    <meta property="og:url" content="${safeCanonical}" />`
+  ].join("\n");
+  output = output.replace("</head>", `${canonicalTags}
+  </head>`);
+  return output;
+}
+function isOriginAllowedForRequest(req, origin) {
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  try {
+    const originUrl = new URL(origin);
+    const forwardedHost = req.headers["x-forwarded-host"]?.split(",")[0]?.trim().toLowerCase();
+    const requestHost = (forwardedHost || req.headers.host || "").toLowerCase();
+    return Boolean(requestHost) && originUrl.host.toLowerCase() === requestHost;
+  } catch {
+    return false;
+  }
+}
+async function startServer() {
+  logStartupConfiguration();
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    if (IS_PRODUCTION && (req.secure || req.headers["x-forwarded-proto"] === "https")) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    next();
+  });
+  app.use("/api", (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      if (isOriginAllowedForRequest(req, origin)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Vary", "Origin");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept");
+      } else if (req.method === "OPTIONS") {
+        res.status(403).end();
+        return;
+      }
+    }
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+  app.use(express.json({ limit: "32kb" }));
+  app.use((err, _req, res, next) => {
+    if (err instanceof SyntaxError && "status" in err) {
+      res.status(400).json({
+        success: false,
+        error: "The request could not be read. Please try again."
+      });
+      return;
+    }
+    next(err);
+  });
+  app.get("/api/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ status: "ok", service: "mindscope" });
+  });
+  app.get("/api/breathing-voice/:cue", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    const limit = voiceLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSec));
+      res.status(429).json({
+        error: "Too many audio requests right now. Please wait a moment and try again."
+      });
+      return;
+    }
+    const rawCue = typeof req.params.cue === "string" ? req.params.cue.trim().toLowerCase() : "";
+    if (!isValidVoiceCue(rawCue)) {
+      res.status(400).json({ error: "Unknown breathing voice cue." });
+      return;
+    }
+    try {
+      const wavBuffer = await synthesizeVoiceCue(rawCue);
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("Content-Length", String(wavBuffer.length));
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.status(200).send(wavBuffer);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (message === "VOICE_UNAVAILABLE") {
+        res.status(503).json({
+          error: "Companion voice guidance is currently unavailable."
+        });
+        return;
+      }
+      console.error(`Breathing voice synthesis failed for cue "${rawCue}"`);
+      res.status(502).json({
+        error: "Unable to load companion voice audio right now."
+      });
+    }
+  });
+  app.post("/api/chat", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const clientIp = req.ip || "unknown";
+    const limit = chatLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSec));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "We've exchanged quite a few messages quickly \u2014 please pause for a minute and try again. \u{1F33F}"
+      });
+      return;
+    }
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_INPUT",
+        error: "Please enter a message before sending."
+      });
+      return;
+    }
+    const body = req.body;
+    const rawInput = typeof body.chatInput === "string" ? body.chatInput.trim() : "";
+    const rawSessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+    if (!rawInput || rawInput.length > 2e3) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_INPUT",
+        error: "Please enter a message before sending (up to 2,000 characters)."
+      });
+      return;
+    }
+    if (!rawSessionId || rawSessionId.length < 4 || rawSessionId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(rawSessionId)) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_SESSION",
+        error: "Your chat session needs a quick refresh. Please start a new conversation. \u{1F33F}"
+      });
+      return;
+    }
+    const chatWebhookUrl = VALIDATED_CHAT_WEBHOOK_URL;
+    if (!chatWebhookUrl) {
+      res.status(503).json({
+        success: false,
+        code: "CHAT_UNAVAILABLE",
+        error: "Companion chat is resting right now. Please check back in a little while. \u{1F33F}"
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45e3);
+    try {
+      const n8nResponse = await fetch(chatWebhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/plain, */*"
+        },
+        body: JSON.stringify({
+          action: "sendMessage",
+          sessionId: rawSessionId,
+          chatInput: rawInput
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      const responseText = await n8nResponse.text();
+      if (n8nResponse.status === 429) {
+        res.status(429).json({
+          success: false,
+          code: "RATE_LIMITED",
+          error: "We've exchanged quite a few messages quickly \u2014 please pause for a moment and try again. \u{1F33F}"
+        });
+        return;
+      }
+      if (!n8nResponse.ok) {
+        console.error(`Companion chat upstream returned HTTP ${n8nResponse.status}`);
+        res.status(502).json({
+          success: false,
+          code: "UPSTREAM_ERROR",
+          error: "Looks like we're having a little trouble connecting right now. Please try again in a moment. \u{1F33F}"
+        });
+        return;
+      }
+      const reply = parseN8nChatResponseText(responseText);
+      if (!reply) {
+        console.error("Companion chat upstream returned an empty or unreadable payload");
+        res.status(502).json({
+          success: false,
+          code: "EMPTY_REPLY",
+          error: "Looks like we're having a little trouble connecting right now. Please try again in a moment. \u{1F33F}"
+        });
+        return;
+      }
+      res.status(200).json({
+        success: true,
+        reply,
+        sessionId: rawSessionId
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      console.error(
+        `Companion chat request failed (${isTimeout ? "timeout" : err instanceof Error ? err.name : "error"})`
+      );
+      res.status(isTimeout ? 504 : 502).json({
+        success: false,
+        code: isTimeout ? "TIMEOUT" : "NETWORK_ERROR",
+        error: isTimeout ? "That took a little longer than expected. Please tap retry whenever you feel ready. \u{1F33F}" : "Looks like we're having a little trouble connecting right now. Please try again in a moment. \u{1F33F}"
+      });
+    }
+  });
+  app.post("/api/assessment", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const clientIp = req.ip || "unknown";
+    const limit = assessmentLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSec));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many submissions in a short window. Please wait a few minutes and try again."
+      });
+      return;
+    }
+    const validation = validateAndSanitizeSubmission(req.body);
+    if (!validation.valid || !validation.data) {
+      res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: validation.error || "Please check your responses and try again."
+      });
+      return;
+    }
+    const { name, email, consent, answers } = validation.data;
+    const reflection = buildGroundedReflection(name, answers);
+    const wellnessResponses = ASSESSMENT_QUESTIONS.filter((q) => q.id !== "safety_check").map(
+      (q) => {
+        if (q.type === "scale") {
+          const val = answers[q.id];
+          return {
+            id: q.id,
+            question: q.prompt,
+            value: val,
+            label: getScaleLabel(q.id, val),
+            scale: "1-5"
+          };
+        }
+        if (q.id === "duration") {
+          return {
+            id: q.id,
+            question: q.prompt,
+            value: answers.duration,
+            label: DURATION_LABELS[answers.duration] || answers.duration
+          };
+        }
+        return {
+          id: q.id,
+          question: q.prompt,
+          value: answers.improvement_goal,
+          label: answers.improvement_goal || "Not specified"
+        };
+      }
+    );
+    const payload = {
+      source: "MindScope Web Experience",
+      submittedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      user: {
+        name,
+        email,
+        consentGiven: consent,
+        consentStatement: "User consented to processing their responses to generate and email a personalized non-diagnostic MindScope wellness reflection."
+      },
+      // Convenience top-level fields for common n8n field mappings
+      name,
+      email,
+      consent,
+      answers: {
+        emotional_state: answers.emotional_state,
+        stress_frequency: answers.stress_frequency,
+        sleep_quality: answers.sleep_quality,
+        energy_level: answers.energy_level,
+        concentration: answers.concentration,
+        worry_anxiety: answers.worry_anxiety,
+        emotional_expression: answers.emotional_expression,
+        social_support: answers.social_support,
+        daily_impact: answers.daily_impact,
+        duration: answers.duration,
+        duration_label: DURATION_LABELS[answers.duration],
+        improvement_goal: answers.improvement_goal
+      },
+      detailedResponses: wellnessResponses,
+      safetyCheck: {
+        status: answers.safety_check,
+        requiresImmediateSupportNotice: answers.safety_check !== "safe",
+        excludedFromWellnessScoring: true
+      },
+      nonDiagnosticNotice: "MindScope provides personal self-reflection only and is not a clinical or medical diagnosis.",
+      generatedReflection: reflection
+    };
+    const webhookUrl = VALIDATED_ASSESSMENT_WEBHOOK_URL;
+    if (!webhookUrl) {
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "The report delivery service is temporarily unavailable right now. Your answers are safely kept on this page so you can try again later."
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45e3);
+    try {
+      const webhookResponse = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/plain, */*"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      const responseText = await webhookResponse.text();
+      let parsedWebhookData = null;
+      if (responseText) {
+        try {
+          parsedWebhookData = JSON.parse(responseText);
+        } catch {
+          parsedWebhookData = null;
+        }
+      }
+      if (webhookResponse.status === 429) {
+        res.status(429).json({
+          success: false,
+          code: "RATE_LIMITED",
+          error: "The report delivery service is busy right now. Your answers are preserved \u2014 please wait a moment and try again."
+        });
+        return;
+      }
+      if (!webhookResponse.ok) {
+        console.error(`Assessment upstream responded with HTTP ${webhookResponse.status}`);
+        res.status(502).json({
+          success: false,
+          code: "UPSTREAM_ERROR",
+          error: "We could not reach the report delivery service right now. Your answers are safely kept on this page so you can try again."
+        });
+        return;
+      }
+      const safeWebhookMeta = parsedWebhookData && typeof parsedWebhookData === "object" && !Array.isArray(parsedWebhookData) ? {
+        status: typeof parsedWebhookData.status === "string" ? parsedWebhookData.status : void 0,
+        emailSent: typeof parsedWebhookData.emailSent === "boolean" ? parsedWebhookData.emailSent : void 0,
+        success: typeof parsedWebhookData.success === "boolean" ? parsedWebhookData.success : void 0
+      } : void 0;
+      res.status(200).json({
+        success: true,
+        deliveredToWebhook: true,
+        reflection,
+        webhookResponse: safeWebhookMeta
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      console.error(
+        `Assessment delivery request failed (${isTimeout ? "timeout" : err instanceof Error ? err.name : "error"})`
+      );
+      res.status(isTimeout ? 504 : 502).json({
+        success: false,
+        code: isTimeout ? "TIMEOUT" : "NETWORK_ERROR",
+        error: isTimeout ? "The report delivery service took a little too long to respond. Your answers are still here \u2014 please try submitting again." : "We encountered a network interruption while sending your reflection. Your answers are preserved so you can retry safely."
+      });
+    }
+  });
+  app.all("/api/*", (_req, res) => {
+    res.status(404).json({
+      success: false,
+      error: "Endpoint not found."
+    });
+  });
+  if (!IS_PRODUCTION) {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa"
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, "dist");
+    const indexHtmlPath = path.join(distPath, "index.html");
+    if (!fs.existsSync(indexHtmlPath)) {
+      console.error(
+        '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+      );
+      process.exit(1);
+    }
+    const cachedProductionHtml = buildProductionHtml(
+      fs.readFileSync(indexHtmlPath, "utf-8"),
+      CONFIGURED_APP_URL
+    );
+    app.use(
+      "/assets",
+      express.static(path.join(distPath, "assets"), {
+        maxAge: "1y",
+        immutable: true,
+        index: false
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        index: false,
+        maxAge: "1d"
+      })
+    );
+    app.get("*", (_req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache");
+      res.status(200).send(cachedProductionHtml);
+    });
+  }
+  app.use((err, _req, res, _next) => {
+    console.error("Unhandled server error:", err instanceof Error ? err.message : "Unknown error");
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: "Something unexpected happened. Please try again in a moment."
+      });
+    }
+  });
+  const server = app.listen(PORT, "0.0.0.0", () => {
+    console.log(
+      `MindScope server listening on port ${PORT} (${IS_PRODUCTION ? "production" : "development"})`
+    );
+  });
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`MindScope received ${signal}, shutting down gracefully...`);
+    clearInterval(rateLimitPruneTimer);
+    const forceTimer = setTimeout(() => {
+      console.error("MindScope forced shutdown after timeout.");
+      process.exit(1);
+    }, 1e4);
+    forceTimer.unref();
+    server.close((closeErr) => {
+      clearTimeout(forceTimer);
+      if (closeErr) {
+        console.error("Error closing server:", closeErr.message);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+}
+startServer().catch((err) => {
+  console.error("Failed to start MindScope server:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});

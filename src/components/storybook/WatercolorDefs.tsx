@@ -6,41 +6,6 @@ import React from 'react';
  */
 export const WatercolorDefs: React.FC = () => (
   <defs>
-    {/* Subtle hand-drawn organic watercolor wash edge */}
-    <filter id="wc-wash" x="-12%" y="-12%" width="124%" height="124%">
-      <feTurbulence
-        type="fractalNoise"
-        baseFrequency="0.025"
-        numOctaves="2"
-        seed="7"
-        result="noise"
-      />
-      <feDisplacementMap
-        in="SourceGraphic"
-        in2="noise"
-        scale="3.2"
-        xChannelSelector="R"
-        yChannelSelector="G"
-      />
-    </filter>
-
-    {/* Gentle pencil wobble for hand-drawn storybook lines */}
-    <filter id="pencil-wobble" x="-6%" y="-6%" width="112%" height="112%">
-      <feTurbulence
-        type="fractalNoise"
-        baseFrequency="0.045"
-        numOctaves="2"
-        seed="14"
-        result="noise"
-      />
-      <feDisplacementMap
-        in="SourceGraphic"
-        in2="noise"
-        scale="1.15"
-        xChannelSelector="R"
-        yChannelSelector="G"
-      />
-    </filter>
 
     {/* Soft golden sunlight bloom — luminous morning warmth without harsh glare */}
     <radialGradient id="sunlight-glow" cx="50%" cy="50%" r="50%">

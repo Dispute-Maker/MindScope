@@ -223,7 +223,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative min-h-screen overflow-x-clip text-[#332b25] ${pageHidden ? 'page-hidden' : ''}`}
+      className={`relative min-h-screen overflow-x-clip text-[#332b25] ${pageHidden ? 'page-hidden' : ''} ${reducedMotion ? 'reduced-motion' : ''}`}
     >
       {/* Fixed full-viewport hand-painted living countryside world */}
       <StorybookWorldStage
@@ -264,7 +264,7 @@ export default function App() {
           WebkitBackdropFilter: scrollProgress > 0.03 ? 'blur(11px)' : 'blur(4px)',
         }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-8 sm:py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3">
           {/* Left Zone: Single MindScope home button */}
           <div className="flex shrink-0 items-center justify-start">
             <a
@@ -274,7 +274,7 @@ export default function App() {
                 e.preventDefault();
                 scrollToSection('scene-opening');
               }}
-              className="btn-storybook btn-storybook-brand btn-shape-a font-editorial group min-h-[40px] shrink-0 gap-1.5 px-3.5 py-1.5 text-base font-normal tracking-tight sm:px-4 sm:py-2 sm:text-[19px]"
+              className="btn-storybook btn-storybook-brand btn-shape-a font-editorial group min-h-[40px] shrink-0 gap-1.5 px-3 py-1.5 text-[15px] font-normal tracking-tight sm:px-4 sm:py-2 sm:text-[19px]"
             >
               <span>MindScope</span>
               <svg
@@ -301,17 +301,17 @@ export default function App() {
             </a>
           </div>
 
-          {/* Right Zone: Chat button positioned right beside Check in */}
+          {/* Right Zone: Chat button positioned right beside Reflect */}
           <nav
             aria-label="Main navigation"
-            className="flex shrink-0 items-center justify-end gap-2.5 sm:gap-3.5"
+            className="flex shrink-0 items-center justify-end gap-2 sm:gap-3.5"
           >
             <button
               type="button"
               onClick={handleOpenCompanionChat}
               aria-haspopup="dialog"
               aria-expanded={companionChat.isOpen}
-              className={`btn-storybook btn-shape-a min-h-[40px] shrink-0 gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:px-4 sm:py-2 sm:text-sm ${
+              className={`btn-storybook btn-shape-a min-h-[40px] shrink-0 gap-1.5 px-3 py-1.5 text-xs font-medium sm:px-4 sm:py-2 sm:text-sm ${
                 companionChat.isOpen
                   ? 'btn-storybook-nav-sage-active'
                   : 'btn-storybook-nav-cream'
@@ -327,7 +327,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => scrollToSection('scene-assessment')}
-              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[40px] shrink-0 gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:px-5 sm:py-2 sm:text-sm"
+              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[40px] shrink-0 gap-1.5 px-3 py-1.5 text-xs font-medium sm:px-5 sm:py-2 sm:text-sm"
             >
               <Brain className="h-3.5 w-3.5 shrink-0 opacity-90" strokeWidth={1.65} aria-hidden="true" />
               <span>Reflect</span>

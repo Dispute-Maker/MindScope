@@ -406,7 +406,7 @@ export function buildGroundedReflection(
 
   const selfCareSuggestions: string[] = [];
   if (stress >= 3 || worry >= 3) {
-    selfCareSuggestions.push('Return to 3 slow rounds of 4-4-6 breathing (inhale 4, hold 4, exhale 6) whenever your shoulders tighten or thoughts speed up.');
+    selfCareSuggestions.push('Return to 3 slow rounds of 4-3-5 breathing (inhale 4, hold 3, exhale 5) whenever your shoulders tighten or thoughts speed up.');
   }
   if (sleep <= 3 || energy <= 3) {
     selfCareSuggestions.push('Try a soft 20-minute screen-free transition before bed—dim light, warm tea, or quiet reading—to signal safety to your nervous system.');

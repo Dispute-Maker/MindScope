@@ -64,6 +64,7 @@ class BreathingAudioEngine {
   private pausedVoice: PausedVoiceSnapshot | null = null;
   private voiceToken = 0;
   private voiceUnavailable = false;
+  private activeVoiceWatchdogId: number | null = null;
 
   // Nature ambience state & disposable nodes/timers
   private ambienceRunning = false;
@@ -411,7 +412,19 @@ class BreathingAudioEngine {
 
     this.setAmbienceDucking(true);
 
-    source.onended = () => {
+    let finished = false;
+    const clearWatchdog = () => {
+      if (this.activeVoiceWatchdogId !== null) {
+        window.clearTimeout(this.activeVoiceWatchdogId);
+        this.activeVoiceWatchdogId = null;
+      }
+    };
+
+    const handlePlaybackFinished = () => {
+      if (finished) return;
+      finished = true;
+      clearWatchdog();
+
       const isActiveSource = this.activeVoiceSource === source;
       const doneCallback =
         isActiveSource && token === this.voiceToken ? this.activeVoiceOnComplete : undefined;
@@ -442,9 +455,27 @@ class BreathingAudioEngine {
       }
     };
 
+    source.onended = handlePlaybackFinished;
+
+    // Watchdog guarantees approaching/closing sequences never hang if a browser suspends AudioContext
+    clearWatchdog();
+    const watchdogMs = Math.max(2500, Math.ceil((remaining + 1.4) * 1000));
+    this.activeVoiceWatchdogId = window.setTimeout(() => {
+      this.activeVoiceWatchdogId = null;
+      if (this.activeVoiceSource !== source) return;
+      if (document.hidden) return;
+      try {
+        source.stop();
+      } catch {
+        // Already stopped
+      }
+      handlePlaybackFinished();
+    }, watchdogMs);
+
     try {
       source.start(now, safeOffset);
     } catch {
+      clearWatchdog();
       this.activeVoiceSource = null;
       this.activeVoiceEnvelope = null;
       this.activeVoiceCue = null;
@@ -457,6 +488,11 @@ class BreathingAudioEngine {
   }
 
   private fadeOutActiveVoiceSource(fadeSec = 0.24): void {
+    if (this.activeVoiceWatchdogId !== null) {
+      window.clearTimeout(this.activeVoiceWatchdogId);
+      this.activeVoiceWatchdogId = null;
+    }
+
     const ctx = this.ctx;
     const prevSource = this.activeVoiceSource;
     const prevEnv = this.activeVoiceEnvelope;
@@ -712,7 +748,11 @@ class BreathingAudioEngine {
       window.clearTimeout(this.birdTimerId);
     }
     this.birdTimerId = window.setTimeout(() => {
-      if (!this.ambienceRunning || document.hidden) return;
+      if (!this.ambienceRunning) return;
+      if (document.hidden) {
+        this.scheduleNextDistantBird(3000);
+        return;
+      }
       if (!this.masterMuted && this.ambienceEnabled) {
         this.playDistantBirdChirp();
       }
@@ -809,7 +849,11 @@ class BreathingAudioEngine {
       window.clearTimeout(this.gustTimerId);
     }
     this.gustTimerId = window.setTimeout(() => {
-      if (!this.ambienceRunning || !this.ctx || document.hidden) return;
+      if (!this.ambienceRunning || !this.ctx) return;
+      if (document.hidden) {
+        this.scheduleNextLeafGust(leafGain, 3000);
+        return;
+      }
       const now = this.ctx.currentTime;
       const gustDuration = 2.6 + Math.random() * 2.2;
       try {
@@ -829,7 +873,11 @@ class BreathingAudioEngine {
       window.clearTimeout(this.shimmerTimerId);
     }
     this.shimmerTimerId = window.setTimeout(() => {
-      if (!this.ambienceRunning || !this.ctx || !this.delayInput || document.hidden) return;
+      if (!this.ambienceRunning || !this.ctx || !this.delayInput) return;
+      if (document.hidden) {
+        this.scheduleNextMeadowShimmer(3500);
+        return;
+      }
       if (!this.masterMuted && this.ambienceEnabled) {
         const ctx = this.ctx;
         const now = ctx.currentTime + 0.02;

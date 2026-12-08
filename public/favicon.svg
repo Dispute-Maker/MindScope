@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MindScope">
+  <defs>
+    <radialGradient id="ms-bg" cx="42%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFFDF8" />
+      <stop offset="62%" stop-color="#F5EFE1" />
+      <stop offset="100%" stop-color="#E6E8D5" />
+    </radialGradient>
+    <linearGradient id="ms-hair" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#4D3E37" />
+      <stop offset="45%" stop-color="#372C27" />
+      <stop offset="100%" stop-color="#251C18" />
+    </linearGradient>
+    <linearGradient id="ms-tunic" x1="20%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#F9F4E8" />
+      <stop offset="65%" stop-color="#E4DFC8" />
+      <stop offset="100%" stop-color="#C4CFAF" />
+    </linearGradient>
+    <clipPath id="ms-frame">
+      <circle cx="32" cy="32" r="30" />
+    </clipPath>
+  </defs>
+
+  <!-- Soft storybook cream-sage medallion -->
+  <circle cx="32" cy="32" r="30.5" fill="url(#ms-bg)" stroke="#D4C7B2" stroke-width="1.5" />
+
+  <g clip-path="url(#ms-frame)">
+    <!-- Soft pastel blossom halo behind Khushi -->
+    <circle cx="32" cy="34" r="24" fill="#F5CFC9" opacity="0.26" />
+
+    <!-- Sage-cream linen tunic shoulders & rose collar tie -->
+    <path
+      d="M15 64 C16 53.5, 22.5 50.5, 32 50.5 C41.5 50.5, 48 53.5, 49 64 Z"
+      fill="url(#ms-tunic)"
+      stroke="#3B312B"
+      stroke-width="1.6"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M24.2 51.8 C28.5 56.2, 35.5 56.2, 39.8 51.8"
+      fill="none"
+      stroke="#C7817A"
+      stroke-width="2.6"
+      stroke-linecap="round"
+    />
+    <path
+      d="M28.2 54.4 L26.2 60.5 M35.8 54.4 L37.8 60.5"
+      fill="none"
+      stroke="#C7817A"
+      stroke-width="1.9"
+      stroke-linecap="round"
+    />
+
+    <!-- Neck -->
+    <rect x="28.6" y="45.5" width="6.8" height="7.2" rx="2.4" fill="#F3DCC9" stroke="#3B312B" stroke-width="1.35" />
+
+    <!-- Signature dark sepia bob back hair -->
+    <path
+      d="M11.2 33 C10.4 17.5, 19.5 8.5, 32 8.5 C44.5 8.5, 53.6 17.5, 52.8 33 C52.2 43.2, 49.4 50.2, 44.6 52.2 C39.5 54, 24.5 54, 19.4 52.2 C14.6 50.2, 11.8 43.2, 11.2 33 Z"
+      fill="url(#ms-hair)"
+      stroke="#261D19"
+      stroke-width="1.6"
+      stroke-linejoin="round"
+    />
+
+    <!-- Warm face oval -->
+    <ellipse
+      cx="32"
+      cy="34.2"
+      rx="14.6"
+      ry="15.3"
+      fill="#F9E6D5"
+      stroke="#3B312B"
+      stroke-width="1.5"
+    />
+
+    <!-- Subtle jaw warmth -->
+    <path
+      d="M22.5 45.2 C27.2 48.6, 36.8 48.6, 41.5 45.2"
+      fill="none"
+      stroke="#E2BEA7"
+      stroke-width="2.1"
+      stroke-linecap="round"
+      opacity="0.4"
+    />
+
+    <!-- Rosy cheeks -->
+    <ellipse cx="22.1" cy="38.8" rx="4" ry="2.5" fill="#E39B94" opacity="0.68" />
+    <ellipse cx="41.9" cy="38.8" rx="4" ry="2.5" fill="#E39B94" opacity="0.68" />
+
+    <!-- Expressive dark eyes with crisp catchlights -->
+    <circle cx="25.6" cy="33.5" r="2.15" fill="#2D231D" />
+    <circle cx="38.4" cy="33.5" r="2.15" fill="#2D231D" />
+    <circle cx="24.9" cy="32.7" r="0.72" fill="#FFFFFF" opacity="0.95" />
+    <circle cx="37.7" cy="32.7" r="0.72" fill="#FFFFFF" opacity="0.95" />
+
+    <!-- Gentle brows -->
+    <path
+      d="M22.4 29.1 Q25.6 27.6 28.4 29.1 M35.6 29.1 Q38.4 27.6 41.6 29.1"
+      fill="none"
+      stroke="#4A3C34"
+      stroke-width="1.2"
+      stroke-linecap="round"
+    />
+
+    <!-- Warm gentle smile -->
+    <path
+      d="M28.2 41.4 Q32 44.5 35.8 41.4"
+      fill="none"
+      stroke="#533E33"
+      stroke-width="1.6"
+      stroke-linecap="round"
+    />
+
+    <!-- Signature soft bob bangs -->
+    <path
+      d="M15.4 29.5 C17.4 16, 24.8 11.4, 33.4 11.8 C42.4 12.2, 47.4 18.8, 48.6 30.2 C45.2 24.4, 41.2 21.8, 37.2 22.8 C34.2 19.6, 28.2 19.6, 24.2 23 C20.4 22.2, 17.6 24.8, 15.4 29.5 Z"
+      fill="url(#ms-hair)"
+    />
+
+    <!-- Framing side locks -->
+    <path
+      d="M14.5 34 C11.8 40, 11.8 45.8, 14.5 50.2 M49.5 34 C52.2 40, 52.2 45.8, 49.5 50.2"
+      fill="none"
+      stroke="#352A25"
+      stroke-width="2.1"
+      stroke-linecap="round"
+    />
+
+    <!-- Sunlit watercolor crown sheen -->
+    <path
+      d="M21 15.2 C26.6 11.6, 37.4 11.6, 43 15.2"
+      fill="none"
+      stroke="#7E695C"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      opacity="0.68"
+    />
+  </g>
+</svg>

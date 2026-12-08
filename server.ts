@@ -1,6 +1,7 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
+import type http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
@@ -17,21 +18,59 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DEFAULT_N8N_WEBHOOK_URL =
-  'https://dispute.app.n8n.cloud/webhook/0fa2493e-fe71-4b98-ab95-7d679436e954';
-const DEFAULT_N8N_CHAT_WEBHOOK_URL =
-  'https://dispute.app.n8n.cloud/webhook/960b8463-dd37-4b04-a8c8-17dfbc272cd0/chat';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
-const PORT = Number(process.env.PORT) || 3000;
+function parsePort(raw: string | undefined): number {
+  const num = Number(raw);
+  if (Number.isInteger(num) && num >= 1 && num <= 65535) {
+    return num;
+  }
+  return 3000;
+}
+
+const PORT = parsePort(process.env.PORT);
+
+function normalizeConfiguredOrigin(raw: string | undefined): string | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeConfiguredAppUrl(raw: string | undefined): string | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
+const CONFIGURED_APP_URL = normalizeConfiguredAppUrl(process.env.APP_URL);
+
+const ALLOWED_CORS_ORIGINS = new Set<string>(
+  [
+    normalizeConfiguredOrigin(process.env.APP_URL),
+    ...(process.env.ALLOWED_ORIGINS
+      ? process.env.ALLOWED_ORIGINS.split(',').map((entry) => normalizeConfiguredOrigin(entry))
+      : []),
+  ].filter((origin): origin is string => Boolean(origin))
+);
 
 // Dedicated module-scope Gemini TTS client (v1beta required for speechMetadata & speechConfig)
-const ttsAi = process.env.GEMINI_API_KEY
+const ttsAi = process.env.GEMINI_API_KEY?.trim()
   ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey: process.env.GEMINI_API_KEY.trim(),
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'MindScope/1.0',
         },
       },
     })
@@ -109,7 +148,7 @@ async function synthesizeVoiceCue(cueId: VoiceCueId): Promise<Buffer> {
 
   const runPromise = (async () => {
     if (!ttsAi) {
-      throw new Error('GEMINI_API_KEY_MISSING');
+      throw new Error('VOICE_UNAVAILABLE');
     }
 
     const spec = VOICE_CUE_LIBRARY[cueId];
@@ -156,7 +195,7 @@ async function synthesizeVoiceCue(cueId: VoiceCueId): Promise<Buffer> {
             await fs.promises.mkdir(VOICE_CACHE_DIR, { recursive: true });
             await fs.promises.writeFile(diskPath, wavBuffer);
           } catch {
-            // Memory cache still holds the clip cleanly if disk cache is unavailable
+            // Memory cache still holds the clip cleanly if disk cache is read-only
           }
           return wavBuffer;
         } catch (err) {
@@ -199,71 +238,157 @@ const VALID_SAFETY_VALUES = new Set<SafetyOptionValue>([
   'unsafe_or_self_harm',
 ]);
 
-// Lightweight in-memory rate limiter per IP (10 assessment submissions per 15 min)
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX = 10;
-
-function checkRateLimit(clientKey: string): boolean {
-  const now = Date.now();
-  const entry = rateBuckets.get(clientKey);
-  if (!entry || entry.resetAt <= now) {
-    rateBuckets.set(clientKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= RATE_LIMIT_MAX) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
 }
 
-// Lightweight in-memory rate limiter for chat messages per IP (40 messages per 10 min)
-const chatRateBuckets = new Map<string, { count: number; resetAt: number }>();
-const CHAT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const CHAT_RATE_LIMIT_MAX = 40;
+class FixedWindowRateLimiter {
+  private readonly buckets = new Map<string, RateLimitBucket>();
+  private readonly windowMs: number;
+  private readonly maxRequests: number;
+  private readonly maxBuckets = 10_000;
 
-function checkChatRateLimit(clientKey: string): boolean {
-  const now = Date.now();
-  const entry = chatRateBuckets.get(clientKey);
-  if (!entry || entry.resetAt <= now) {
-    chatRateBuckets.set(clientKey, { count: 1, resetAt: now + CHAT_RATE_LIMIT_WINDOW_MS });
-    return true;
+  constructor(windowMs: number, maxRequests: number) {
+    this.windowMs = windowMs;
+    this.maxRequests = maxRequests;
   }
-  if (entry.count >= CHAT_RATE_LIMIT_MAX) {
-    return false;
+
+  public check(clientKey: string): { allowed: boolean; retryAfterSec: number } {
+    const now = Date.now();
+    const entry = this.buckets.get(clientKey);
+    if (!entry || entry.resetAt <= now) {
+      if (this.buckets.size >= this.maxBuckets) {
+        this.prune(now);
+        // Evict oldest entry if still full
+        if (this.buckets.size >= this.maxBuckets) {
+          const firstKey = this.buckets.keys().next().value;
+          if (firstKey !== undefined) {
+            this.buckets.delete(firstKey);
+          }
+        }
+      }
+      this.buckets.set(clientKey, { count: 1, resetAt: now + this.windowMs });
+      return { allowed: true, retryAfterSec: 0 };
+    }
+
+    if (entry.count >= this.maxRequests) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+      };
+    }
+
+    entry.count += 1;
+    return { allowed: true, retryAfterSec: 0 };
   }
-  entry.count += 1;
-  return true;
+
+  public prune(now = Date.now()): void {
+    for (const [key, bucket] of this.buckets) {
+      if (bucket.resetAt <= now) {
+        this.buckets.delete(key);
+      }
+    }
+  }
 }
 
-function validateN8nHttpsUrl(rawUrl: string): string {
-  const parsed = new URL(rawUrl.trim());
-  if (parsed.protocol !== 'https:') {
-    throw new Error('Webhook endpoint must use HTTPS.');
-  }
-  const host = parsed.hostname.toLowerCase();
+const assessmentLimiter = new FixedWindowRateLimiter(15 * 60 * 1000, 10);
+const chatLimiter = new FixedWindowRateLimiter(10 * 60 * 1000, 40);
+const voiceLimiter = new FixedWindowRateLimiter(10 * 60 * 1000, 60);
+
+const rateLimitPruneTimer = setInterval(() => {
+  const now = Date.now();
+  assessmentLimiter.prune(now);
+  chatLimiter.prune(now);
+  voiceLimiter.prune(now);
+}, 5 * 60 * 1000);
+rateLimitPruneTimer.unref();
+
+const IPV4_LITERAL_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
     host === 'localhost' ||
-    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
     host === '::1' ||
+    host === '::' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.localhost') ||
+    host.startsWith('127.') ||
     host.startsWith('10.') ||
     host.startsWith('192.168.') ||
     host.startsWith('169.254.') ||
     /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-    !(host === 'dispute.app.n8n.cloud' || host.endsWith('.n8n.cloud'))
+    /^fc|^fd|^fe80:/i.test(host)
   ) {
-    throw new Error('Invalid webhook destination host.');
+    return true;
   }
+  // Reject raw IPv4 or IPv6 literals for webhook destinations
+  if (IPV4_LITERAL_PATTERN.test(host) || host.includes(':')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Validates server-configured n8n HTTPS webhook destinations.
+ * Strictly requires HTTPS, rejects embedded credentials, rejects private/local/IP targets,
+ * and ensures a valid public domain name.
+ */
+function validateHttpsWebhookUrl(rawUrl: string | undefined): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes('.') || isPrivateOrLocalHost(host)) {
+    return null;
+  }
+
   return parsed.toString();
 }
 
-function getValidatedWebhookUrl(): string {
-  return validateN8nHttpsUrl(process.env.N8N_WEBHOOK_URL || DEFAULT_N8N_WEBHOOK_URL);
-}
+const VALIDATED_ASSESSMENT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_WEBHOOK_URL);
+const VALIDATED_CHAT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_CHAT_WEBHOOK_URL);
 
-function getValidatedChatWebhookUrl(): string {
-  return validateN8nHttpsUrl(process.env.N8N_CHAT_WEBHOOK_URL || DEFAULT_N8N_CHAT_WEBHOOK_URL);
+function logStartupConfiguration(): void {
+  const warnings: string[] = [];
+
+  if (!VALIDATED_ASSESSMENT_WEBHOOK_URL) {
+    warnings.push(
+      process.env.N8N_WEBHOOK_URL
+        ? 'N8N_WEBHOOK_URL is invalid (must be a public HTTPS URL); wellness report delivery is disabled.'
+        : 'N8N_WEBHOOK_URL is not set; wellness report delivery will return 503 until configured.'
+    );
+  }
+  if (!VALIDATED_CHAT_WEBHOOK_URL) {
+    warnings.push(
+      process.env.N8N_CHAT_WEBHOOK_URL
+        ? 'N8N_CHAT_WEBHOOK_URL is invalid (must be a public HTTPS URL); companion chat is disabled.'
+        : 'N8N_CHAT_WEBHOOK_URL is not set; companion chat will return 503 until configured.'
+    );
+  }
+  if (!ttsAi) {
+    warnings.push(
+      'GEMINI_API_KEY is not set; guided breathing will run silently with nature ambience until configured.'
+    );
+  }
+  if (process.env.APP_URL && !CONFIGURED_APP_URL) {
+    warnings.push('APP_URL is invalid; canonical URL and CORS origin allowlist ignored.');
+  }
+
+  if (warnings.length > 0) {
+    console.warn(`[MindScope] Configuration notice:\n  - ${warnings.join('\n  - ')}`);
+  }
 }
 
 function extractReplyFromObject(obj: Record<string, unknown>): string | null {
@@ -288,7 +413,7 @@ function extractReplyFromObject(obj: Record<string, unknown>): string | null {
  * - Standard JSON object ({ output }, { text }, { response }, { message })
  * - JSON array wrapper ([{ output }])
  * - Streaming NDJSON lines ({ type: "item", content: "..." })
- * - Plain text response
+ * - Plain text response (rejects raw HTML error pages)
  */
 function parseN8nChatResponseText(rawText: string): string | null {
   const trimmed = rawText.trim();
@@ -316,7 +441,6 @@ function parseN8nChatResponseText(rawText: string): string | null {
       return extractReplyFromObject(parsed as Record<string, unknown>);
     }
   } catch {
-    // Check for n8n Chat Trigger streaming NDJSON chunks
     const lines = trimmed
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -346,7 +470,6 @@ function parseN8nChatResponseText(rawText: string): string | null {
     }
   }
 
-  // Fallback for plain text responses (avoid passing raw HTML error pages to visitors)
   if (/^<!doctype\s+html|^<html[\s>]/i.test(trimmed)) {
     return null;
   }
@@ -363,7 +486,7 @@ function validateAndSanitizeSubmission(body: unknown): {
     answers: AssessmentAnswers;
   };
 } {
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { valid: false, error: 'Please complete the assessment before submitting.' };
   }
 
@@ -377,15 +500,19 @@ function validateAndSanitizeSubmission(body: unknown): {
     return { valid: false, error: 'Please share your name (up to 100 characters).' };
   }
   if (!EMAIL_PATTERN.test(email) || email.length > 160) {
-    return { valid: false, error: 'Please enter a valid email address so we can send your reflection.' };
+    return {
+      valid: false,
+      error: 'Please enter a valid email address so we can send your reflection.',
+    };
   }
   if (!consent) {
     return {
       valid: false,
-      error: 'Please confirm your consent so we can prepare and email your personalized reflection.',
+      error:
+        'Please confirm your consent so we can prepare and email your personalized reflection.',
     };
   }
-  if (!rawAnswers || typeof rawAnswers !== 'object') {
+  if (!rawAnswers || typeof rawAnswers !== 'object' || Array.isArray(rawAnswers)) {
     return { valid: false, error: 'Assessment answers are missing.' };
   }
 
@@ -407,14 +534,20 @@ function validateAndSanitizeSubmission(body: unknown): {
   for (const id of SCALE_IDS) {
     const val = Number(rawAnswers[id]);
     if (!Number.isInteger(val) || val < 1 || val > 5) {
-      return { valid: false, error: 'Please answer each reflection scale question before continuing.' };
+      return {
+        valid: false,
+        error: 'Please answer each reflection scale question before continuing.',
+      };
     }
     sanitizedAnswers[id] = val;
   }
 
   const duration = typeof rawAnswers.duration === 'string' ? rawAnswers.duration.trim() : '';
   if (!Object.prototype.hasOwnProperty.call(DURATION_LABELS, duration)) {
-    return { valid: false, error: 'Please select how long you have been experiencing these feelings.' };
+    return {
+      valid: false,
+      error: 'Please select how long you have been experiencing these feelings.',
+    };
   }
   sanitizedAnswers.duration = duration;
 
@@ -442,16 +575,116 @@ function validateAndSanitizeSubmission(body: unknown): {
   };
 }
 
+function buildProductionHtml(rawHtml: string, appUrl: string | null): string {
+  if (!appUrl) return rawHtml;
+
+  const safeCanonical = `${appUrl}/`;
+  const safeOgImage = `${appUrl}/og-image.png`;
+
+  let output = rawHtml
+    .replace(
+      /(<meta\s+property="og:image"\s+content=")[^"]*(")/i,
+      `$1${safeOgImage}$2`
+    )
+    .replace(
+      /(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i,
+      `$1${safeOgImage}$2`
+    );
+
+  const canonicalTags = [
+    `    <link rel="canonical" href="${safeCanonical}" />`,
+    `    <meta property="og:url" content="${safeCanonical}" />`,
+  ].join('\n');
+
+  output = output.replace('</head>', `${canonicalTags}\n  </head>`);
+  return output;
+}
+
+function isOriginAllowedForRequest(req: Request, origin: string): boolean {
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  try {
+    const originUrl = new URL(origin);
+    const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)
+      ?.split(',')[0]
+      ?.trim()
+      .toLowerCase();
+    const requestHost = (forwardedHost || req.headers.host || '').toLowerCase();
+    return Boolean(requestHost) && originUrl.host.toLowerCase() === requestHost;
+  } catch {
+    return false;
+  }
+}
+
 async function startServer() {
+  logStartupConfiguration();
+
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  // Baseline production security headers (iframe-compatible)
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (IS_PRODUCTION && (req.secure || req.headers['x-forwarded-proto'] === 'https')) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // Strict origin-checked CORS for API endpoints (no wildcard '*')
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      if (isOriginAllowedForRequest(req, origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+      } else if (req.method === 'OPTIONS') {
+        res.status(403).end();
+        return;
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '32kb' }));
 
+  // Clean JSON response for malformed request payloads (never leak Express HTML stack traces)
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && 'status' in err) {
+      res.status(400).json({
+        success: false,
+        error: 'The request could not be read. Please try again.',
+      });
+      return;
+    }
+    next(err);
+  });
+
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ status: 'ok', service: 'mindscope' });
   });
 
   app.get('/api/breathing-voice/:cue', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    const limit = voiceLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: 'Too many audio requests right now. Please wait a moment and try again.',
+      });
+      return;
+    }
+
     const rawCue = typeof req.params.cue === 'string' ? req.params.cue.trim().toLowerCase() : '';
     if (!isValidVoiceCue(rawCue)) {
       res.status(400).json({ error: 'Unknown breathing voice cue.' });
@@ -465,13 +698,14 @@ async function startServer() {
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.status(200).send(wavBuffer);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to generate voice audio.';
-      if (message === 'GEMINI_API_KEY_MISSING') {
+      const message = err instanceof Error ? err.message : '';
+      if (message === 'VOICE_UNAVAILABLE') {
         res.status(503).json({
-          error: 'Voice guidance is temporarily unavailable because GEMINI_API_KEY is not configured.',
+          error: 'Companion voice guidance is currently unavailable.',
         });
         return;
       }
+      console.error(`Breathing voice synthesis failed for cue "${rawCue}"`);
       res.status(502).json({
         error: 'Unable to load companion voice audio right now.',
       });
@@ -479,50 +713,64 @@ async function startServer() {
   });
 
   app.post('/api/chat', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+
     const clientIp = req.ip || 'unknown';
-    if (!checkChatRateLimit(clientIp)) {
+    const limit = chatLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
       res.status(429).json({
         success: false,
+        code: 'RATE_LIMITED',
         error:
-          "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
+          "We've exchanged quite a few messages quickly — please pause for a minute and try again. 🌿",
       });
       return;
     }
 
-    const body = req.body as Record<string, unknown> | null;
-    const rawInput = typeof body?.chatInput === 'string' ? body.chatInput.trim() : '';
-    const rawSessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
-
-    if (!rawInput || rawInput.length > 2000) {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       res.status(400).json({
         success: false,
+        code: 'INVALID_INPUT',
         error: 'Please enter a message before sending.',
       });
       return;
     }
 
-    if (!rawSessionId || rawSessionId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(rawSessionId)) {
+    const body = req.body as Record<string, unknown>;
+    const rawInput = typeof body.chatInput === 'string' ? body.chatInput.trim() : '';
+    const rawSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+
+    if (!rawInput || rawInput.length > 2000) {
       res.status(400).json({
         success: false,
-        error: 'Invalid chat session.',
+        code: 'INVALID_INPUT',
+        error: 'Please enter a message before sending (up to 2,000 characters).',
       });
       return;
     }
 
-    let chatWebhookUrl: string;
-    try {
-      chatWebhookUrl = getValidatedChatWebhookUrl();
-    } catch {
-      res.status(500).json({
+    if (!rawSessionId || rawSessionId.length < 4 || rawSessionId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(rawSessionId)) {
+      res.status(400).json({
         success: false,
-        error:
-          "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
+        code: 'INVALID_SESSION',
+        error: 'Your chat session needs a quick refresh. Please start a new conversation. 🌿',
+      });
+      return;
+    }
+
+    const chatWebhookUrl = VALIDATED_CHAT_WEBHOOK_URL;
+    if (!chatWebhookUrl) {
+      res.status(503).json({
+        success: false,
+        code: 'CHAT_UNAVAILABLE',
+        error: 'Companion chat is resting right now. Please check back in a little while. 🌿',
       });
       return;
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
+    const timeoutId = setTimeout(() => controller.abort(), 45_000);
 
     try {
       const n8nResponse = await fetch(chatWebhookUrl, {
@@ -542,10 +790,21 @@ async function startServer() {
       clearTimeout(timeoutId);
 
       const responseText = await n8nResponse.text();
+      if (n8nResponse.status === 429) {
+        res.status(429).json({
+          success: false,
+          code: 'RATE_LIMITED',
+          error:
+            "We've exchanged quite a few messages quickly — please pause for a moment and try again. 🌿",
+        });
+        return;
+      }
+
       if (!n8nResponse.ok) {
-        console.error(`Companion chat webhook responded with HTTP ${n8nResponse.status}`);
+        console.error(`Companion chat upstream returned HTTP ${n8nResponse.status}`);
         res.status(502).json({
           success: false,
+          code: 'UPSTREAM_ERROR',
           error:
             "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
         });
@@ -554,9 +813,10 @@ async function startServer() {
 
       const reply = parseN8nChatResponseText(responseText);
       if (!reply) {
-        console.error('Companion chat webhook returned an empty or unreadable payload');
+        console.error('Companion chat upstream returned an empty or unreadable payload');
         res.status(502).json({
           success: false,
+          code: 'EMPTY_REPLY',
           error:
             "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
         });
@@ -572,21 +832,28 @@ async function startServer() {
       clearTimeout(timeoutId);
       const isTimeout = err instanceof Error && err.name === 'AbortError';
       console.error(
-        `Companion chat webhook failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
+        `Companion chat request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
       );
       res.status(isTimeout ? 504 : 502).json({
         success: false,
-        error:
-          "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
+        code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
+        error: isTimeout
+          ? 'That took a little longer than expected. Please tap retry whenever you feel ready. 🌿'
+          : "Looks like we're having a little trouble connecting right now. Please try again in a moment. 🌿",
       });
     }
   });
 
   app.post('/api/assessment', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+
     const clientIp = req.ip || 'unknown';
-    if (!checkRateLimit(clientIp)) {
+    const limit = assessmentLimiter.check(clientIp);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
       res.status(429).json({
         success: false,
+        code: 'RATE_LIMITED',
         error: 'Too many submissions in a short window. Please wait a few minutes and try again.',
       });
       return;
@@ -596,6 +863,7 @@ async function startServer() {
     if (!validation.valid || !validation.data) {
       res.status(400).json({
         success: false,
+        code: 'VALIDATION_ERROR',
         error: validation.error || 'Please check your responses and try again.',
       });
       return;
@@ -673,19 +941,19 @@ async function startServer() {
       generatedReflection: reflection,
     };
 
-    let webhookUrl: string;
-    try {
-      webhookUrl = getValidatedWebhookUrl();
-    } catch {
-      res.status(500).json({
+    const webhookUrl = VALIDATED_ASSESSMENT_WEBHOOK_URL;
+    if (!webhookUrl) {
+      res.status(503).json({
         success: false,
-        error: 'The report delivery service is temporarily misconfigured. Please try again later.',
+        code: 'SERVICE_UNAVAILABLE',
+        error:
+          'The report delivery service is temporarily unavailable right now. Your answers are safely kept on this page so you can try again later.',
       });
       return;
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
+    const timeoutId = setTimeout(() => controller.abort(), 45_000);
 
     try {
       const webhookResponse = await fetch(webhookUrl, {
@@ -706,38 +974,65 @@ async function startServer() {
         try {
           parsedWebhookData = JSON.parse(responseText);
         } catch {
-          parsedWebhookData = responseText;
+          parsedWebhookData = null;
         }
       }
 
-      if (!webhookResponse.ok) {
-        console.error(`Assessment webhook responded with HTTP ${webhookResponse.status}`);
-        res.status(502).json({
+      if (webhookResponse.status === 429) {
+        res.status(429).json({
           success: false,
+          code: 'RATE_LIMITED',
           error:
-            'We could not reach the report delivery service right now. Your answers are safely kept on this page so you can try again.',
-          upstreamStatus: webhookResponse.status,
+            'The report delivery service is busy right now. Your answers are preserved — please wait a moment and try again.',
         });
         return;
       }
+
+      if (!webhookResponse.ok) {
+        console.error(`Assessment upstream responded with HTTP ${webhookResponse.status}`);
+        res.status(502).json({
+          success: false,
+          code: 'UPSTREAM_ERROR',
+          error:
+            'We could not reach the report delivery service right now. Your answers are safely kept on this page so you can try again.',
+        });
+        return;
+      }
+
+      // Return only safe delivery status indicators from upstream (never leak arbitrary internal metadata)
+      const safeWebhookMeta =
+        parsedWebhookData && typeof parsedWebhookData === 'object' && !Array.isArray(parsedWebhookData)
+          ? {
+              status:
+                typeof (parsedWebhookData as Record<string, unknown>).status === 'string'
+                  ? (parsedWebhookData as Record<string, unknown>).status
+                  : undefined,
+              emailSent:
+                typeof (parsedWebhookData as Record<string, unknown>).emailSent === 'boolean'
+                  ? (parsedWebhookData as Record<string, unknown>).emailSent
+                  : undefined,
+              success:
+                typeof (parsedWebhookData as Record<string, unknown>).success === 'boolean'
+                  ? (parsedWebhookData as Record<string, unknown>).success
+                  : undefined,
+            }
+          : undefined;
 
       res.status(200).json({
         success: true,
         deliveredToWebhook: true,
         reflection,
-        webhookResponse:
-          typeof parsedWebhookData === 'object' && parsedWebhookData !== null
-            ? parsedWebhookData
-            : undefined,
+        webhookResponse: safeWebhookMeta,
       });
     } catch (err) {
       clearTimeout(timeoutId);
       const isTimeout = err instanceof Error && err.name === 'AbortError';
       console.error(
-        `Assessment webhook request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
+        `Assessment delivery request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
       );
       res.status(isTimeout ? 504 : 502).json({
         success: false,
+        code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
         error: isTimeout
           ? 'The report delivery service took a little too long to respond. Your answers are still here — please try submitting again.'
           : 'We encountered a network interruption while sending your reflection. Your answers are preserved so you can retry safely.',
@@ -745,7 +1040,15 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  // Never allow SPA fallback to swallow unknown /api/* routes
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({
+      success: false,
+      error: 'Endpoint not found.',
+    });
+  });
+
+  if (!IS_PRODUCTION) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -754,17 +1057,91 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
-      });
+    const indexHtmlPath = path.join(distPath, 'index.html');
+
+    if (!fs.existsSync(indexHtmlPath)) {
+      console.error(
+        '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+      );
+      process.exit(1);
     }
+
+    const cachedProductionHtml = buildProductionHtml(
+      fs.readFileSync(indexHtmlPath, 'utf-8'),
+      CONFIGURED_APP_URL
+    );
+
+    // Long-lived immutable caching for Vite-hashed assets
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+        index: false,
+      })
+    );
+
+    // Static files (favicons, OG image, etc.) without intercepting index.html
+    app.use(
+      express.static(distPath, {
+        index: false,
+        maxAge: '1d',
+      })
+    );
+
+    // SPA fallback for client routes (never interferes with /api/*)
+    app.get('*', (_req, res) => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.status(200).send(cachedProductionHtml);
+    });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MindScope server listening on http://localhost:${PORT}`);
+  // Final unexpected error handler
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled server error:', err instanceof Error ? err.message : 'Unknown error');
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Something unexpected happened. Please try again in a moment.',
+      });
+    }
   });
+
+  const server: http.Server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `MindScope server listening on port ${PORT} (${IS_PRODUCTION ? 'production' : 'development'})`
+    );
+  });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`MindScope received ${signal}, shutting down gracefully...`);
+    clearInterval(rateLimitPruneTimer);
+
+    const forceTimer = setTimeout(() => {
+      console.error('MindScope forced shutdown after timeout.');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close((closeErr) => {
+      clearTimeout(forceTimer);
+      if (closeErr) {
+        console.error('Error closing server:', closeErr.message);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start MindScope server:', err instanceof Error ? err.message : err);
+  process.exit(1);
+});
