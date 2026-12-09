@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Brain,
   ChevronDown,
@@ -22,6 +22,7 @@ import {
 import { SketchDivider, SketchFrame } from './components/ui/ScribbleChrome';
 import { useSlowBreathing } from './hooks/useSlowBreathing';
 import { useCompanionChat } from './hooks/useCompanionChat';
+import { useMobileAnimationManager } from './hooks/useMobileAnimationManager';
 
 const WellnessAssessment = React.lazy(() =>
   import('./components/assessment/WellnessAssessment').then((m) => ({
@@ -64,8 +65,16 @@ export default function App() {
   const [isEndAreaVisible, setIsEndAreaVisible] = useState(false);
   const [hasMountedChat, setHasMountedChat] = useState(false);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const endAreaRef = useRef<HTMLDivElement | null>(null);
+
+  // Zero-re-render mobile scroll activity manager (pauses decorative animations while touch-scrolling)
+  const { isMobileScrollingRef, subscribeMobileScrolling } = useMobileAnimationManager({
+    isMobile,
+    reducedMotion,
+    rootRef,
+  });
 
   // Single authoritative slow-breathing state at root — continues smoothly across scrolling
   const slowBreathing = useSlowBreathing();
@@ -115,21 +124,22 @@ export default function App() {
       return;
     }
 
+    const revealEarlyOnInteract = () => {
+      if (window.scrollY > 24) {
+        setIntroPhase(3);
+        window.removeEventListener('scroll', revealEarlyOnInteract);
+      }
+    };
+
     const mobileFast = window.innerWidth < 768;
     const t2 = window.setTimeout(
       () => setIntroPhase((p) => Math.max(p, 2)),
       mobileFast ? 140 : 260
     );
-    const t3 = window.setTimeout(
-      () => setIntroPhase((p) => Math.max(p, 3)),
-      mobileFast ? 320 : 580
-    );
-
-    const revealEarlyOnInteract = () => {
-      if (window.scrollY > 24) {
-        setIntroPhase(3);
-      }
-    };
+    const t3 = window.setTimeout(() => {
+      setIntroPhase((p) => Math.max(p, 3));
+      window.removeEventListener('scroll', revealEarlyOnInteract);
+    }, mobileFast ? 320 : 580);
 
     window.addEventListener('scroll', revealEarlyOnInteract, { passive: true });
     return () => {
@@ -139,14 +149,21 @@ export default function App() {
     };
   }, [reducedMotion]);
 
-  // Demand-driven smooth scroll progress with ZERO 60Hz React re-renders:
-  // pushes continuous parallax directly to PanoramicBackdrop DOM refs and updates
-  // React state ONLY when crossing coarse semantic thresholds.
+  // Demand-driven scroll progress with ZERO 60Hz React re-renders:
+  // - Caches document maxScroll via ResizeObserver/resize to avoid layout reads during scroll events
+  // - On mobile (or reduced motion), applies native scroll directly in a single rAF-coalesced frame
+  //   (no artificial lag or trailing post-scroll repaint frames competing with touch momentum)
+  // - On desktop, preserves the smooth exponential scroll interpolation
   useEffect(() => {
     let rafId = 0;
-    let lastHeaderScrolled = false;
-    let lastCueVisible = true;
-    let lastZone: ScrollThoughtZone = 'top';
+    let lastHeaderScrolled: boolean | null = null;
+    let lastCueVisible: boolean | null = null;
+    let lastZone: ScrollThoughtZone | null = null;
+    let cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+    const refreshMaxScroll = () => {
+      cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    };
 
     const syncCoarseScrollState = (p: number) => {
       const nextHeaderScrolled = p > 0.03;
@@ -170,7 +187,7 @@ export default function App() {
 
     const tick = () => {
       const diff = targetScrollRef.current - currentScrollRef.current;
-      if (reducedMotion || Math.abs(diff) <= 0.0005) {
+      if (isMobile || reducedMotion || Math.abs(diff) <= 0.0005) {
         currentScrollRef.current = targetScrollRef.current;
         scrollSubscriberRef.current?.(currentScrollRef.current);
         syncCoarseScrollState(currentScrollRef.current);
@@ -191,22 +208,42 @@ export default function App() {
     };
 
     const computeTarget = () => {
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      if (cachedMaxScroll <= 0) {
+        refreshMaxScroll();
+      }
       targetScrollRef.current =
-        docHeight <= 0 ? 0 : Math.max(0, Math.min(1, window.scrollY / docHeight));
+        cachedMaxScroll <= 0 ? 0 : Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll));
       scheduleTick();
     };
 
+    const handleResize = () => {
+      refreshMaxScroll();
+      computeTarget();
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        refreshMaxScroll();
+        computeTarget();
+      });
+      resizeObserver.observe(document.documentElement);
+      if (document.body) {
+        resizeObserver.observe(document.body);
+      }
+    }
+
     computeTarget();
     window.addEventListener('scroll', computeTarget, { passive: true });
-    window.addEventListener('resize', computeTarget, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', computeTarget);
-      window.removeEventListener('resize', computeTarget);
+      window.removeEventListener('resize', handleResize);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, isMobile]);
 
   const scrollToSection = useCallback(
     (id: string) => {
@@ -286,13 +323,36 @@ export default function App() {
     slowBreathing.status === 'active' || slowBreathing.status === 'paused';
   const showEndMiniControls = isMiniControllerEligible && isEndAreaVisible && !isHeroVisible;
 
-  // Pause background stage physics & CSS animations on mobile only when fully covered by the chat modal
+  // Pause background stage physics & CSS animations on mobile when covered by the chat modal;
+  // suspend butterflies on mobile whenever the Hero leaves viewport so assessment scrolling stays crisp.
   const isBackgroundSuspended = isMobile && companionChat.isOpen;
   const isButterfliesSuspended =
-    isBackgroundSuspended || (!isHeroVisible && scrollZone === 'bottom');
+    isBackgroundSuspended || (isMobile ? !isHeroVisible : !isHeroVisible && scrollZone === 'bottom');
+
+  const slowBreathingSnapshot = useMemo(
+    () => ({
+      status: slowBreathing.status,
+      phase: slowBreathing.phase,
+      closingStage: slowBreathing.closingStage,
+      showCompletionMessage: slowBreathing.showCompletionMessage,
+      phaseProgress: slowBreathing.phaseProgress,
+      secondsLeft: slowBreathing.secondsLeft,
+    }),
+    [
+      slowBreathing.status,
+      slowBreathing.phase,
+      slowBreathing.closingStage,
+      slowBreathing.showCompletionMessage,
+      slowBreathing.phaseProgress,
+      slowBreathing.secondsLeft,
+    ]
+  );
+
+  const showScrollCue = introPhase >= 3 && isScrollCueVisible && !isBreathingOpen;
 
   return (
     <div
+      ref={rootRef}
       className={`relative min-h-screen overflow-x-clip text-[#332b25] ${pageHidden ? 'page-hidden' : ''} ${reducedMotion ? 'reduced-motion' : ''}`}
     >
       {/* Fixed full-viewport hand-painted living countryside world */}
@@ -302,20 +362,15 @@ export default function App() {
         scrollZone={scrollZone}
         leadButterflyRef={leadButterflyRef}
         introPhase={introPhase}
-        slowBreathing={{
-          status: slowBreathing.status,
-          phase: slowBreathing.phase,
-          closingStage: slowBreathing.closingStage,
-          showCompletionMessage: slowBreathing.showCompletionMessage,
-          phaseProgress: slowBreathing.phaseProgress,
-          secondsLeft: slowBreathing.secondsLeft,
-        }}
+        slowBreathing={slowBreathingSnapshot}
         onBreathingSpotReached={slowBreathing.markArrived}
         onOpenChat={handleOpenCompanionChat}
         isChatOpen={companionChat.isOpen}
         isMobile={isMobile}
         isBackgroundSuspended={isBackgroundSuspended}
         reducedMotion={reducedMotion}
+        isMobileScrollingRef={isMobileScrollingRef}
+        subscribeMobileScrolling={subscribeMobileScrolling}
       />
 
       {/* Interactive butterflies: 3 curated on mobile, 5 on desktop, suspended off-hero */}
@@ -327,6 +382,8 @@ export default function App() {
         reducedMotion={reducedMotion}
         isMobile={isMobile}
         isSuspended={isButterfliesSuspended}
+        isMobileScrollingRef={isMobileScrollingRef}
+        subscribeMobileScrolling={subscribeMobileScrolling}
       />
 
       {/* Charming 3-zone hand-drawn storybook navigation bar */}
@@ -487,14 +544,17 @@ export default function App() {
 
           <div
             className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4 transition-opacity duration-700 sm:bottom-7"
-            style={{ opacity: introPhase >= 3 && isScrollCueVisible && !isBreathingOpen ? 0.88 : 0 }}
+            style={{ opacity: showScrollCue ? 0.88 : 0 }}
           >
             <div
               className="flex flex-col items-center gap-1 text-center text-[11.5px] font-medium text-[#4a3e35] sm:text-xs"
               style={{ textShadow: '0 1px 10px rgba(248, 245, 238, 0.85)' }}
             >
               <span>Scroll down and join our little adventure</span>
-              <ChevronDown className="h-4 w-4 animate-gentle-float" aria-hidden="true" />
+              <ChevronDown
+                className={`h-4 w-4 ${showScrollCue && !reducedMotion ? 'animate-gentle-float' : ''}`}
+                aria-hidden="true"
+              />
             </div>
           </div>
         </section>

@@ -1373,6 +1373,30 @@
   .storybook-intro-panel {
     background-image: linear-gradient(165deg, rgba(252, 249, 241, 0.56) 0%, rgba(247, 242, 231, 0.44) 100%);
   }
+
+  /* Pause nonessential decorative SVG/CSS animations during active mobile touch scrolling
+     so native Chrome scrolling never competes with continuous meadow/sky/petal repaints.
+     Character movement remains active, and animations resume smoothly once scrolling settles. */
+  .mobile-scrolling .storybook-decorative-anim,
+  .mobile-scrolling .animate-cloud-drift,
+  .mobile-scrolling .animate-bird-glide,
+  .mobile-scrolling .animate-bird-glide-reverse,
+  .mobile-scrolling .animate-bird-wing,
+  .mobile-scrolling .animate-tree-sway,
+  .mobile-scrolling .animate-tree-sway-alt,
+  .mobile-scrolling .animate-meadow-sway,
+  .mobile-scrolling .animate-meadow-sway-slow,
+  .mobile-scrolling .animate-meadow-sway-gentle,
+  .mobile-scrolling .animate-meadow-wave-a,
+  .mobile-scrolling .animate-meadow-wave-b,
+  .mobile-scrolling .animate-meadow-wave-c,
+  .mobile-scrolling .animate-ambient-sunlight,
+  .mobile-scrolling .animate-mote-float,
+  .mobile-scrolling .animate-wing-flutter,
+  .mobile-scrolling .animate-wing-flutter-glide,
+  .mobile-scrolling .animate-gentle-float {
+    animation-play-state: paused !important;
+  }
 }
 
 /* Pause nonessential CSS animations automatically when tab is hidden or stage is obscured */

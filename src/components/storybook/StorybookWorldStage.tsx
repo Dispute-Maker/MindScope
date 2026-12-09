@@ -48,6 +48,8 @@ interface StorybookWorldStageProps {
   isMobile: boolean;
   isBackgroundSuspended: boolean;
   reducedMotion: boolean;
+  isMobileScrollingRef?: React.MutableRefObject<boolean>;
+  subscribeMobileScrolling?: (listener: (isScrolling: boolean) => void) => () => void;
 }
 
 function clamp01(value: number): number {
@@ -78,6 +80,8 @@ const SKY_PETALS = [
   { x: 1350, y: 168, r: 2.8, c: '#F8F3EC', d: 2.8 },
 ];
 
+const MOBILE_SKY_PETALS = SKY_PETALS.filter((_, idx) => idx % 2 === 0);
+
 const HERO_CHASE_THOUGHTS = [
   'Look how pretty! 🌸',
   'Wait for me! 🦋',
@@ -94,6 +98,8 @@ const HERO_FALLING_PETALS = [
   { left: '91%', sizeW: 7, sizeH: 4.5, color: '#D98C83', dur: 14.9, delay: 10.4, dir: 'left', mobileHide: true },
 ] as const;
 
+const MOBILE_HERO_FALLING_PETALS = HERO_FALLING_PETALS.filter((p) => !p.mobileHide);
+
 const SUNLIT_MOTES = [
   { left: '18%', top: '58%', size: 4, delay: 0.4, dur: 9.2, mobileHide: true },
   { left: '42%', top: '64%', size: 3.5, delay: 2.8, dur: 11.4, mobileHide: true },
@@ -101,6 +107,8 @@ const SUNLIT_MOTES = [
   { left: '74%', top: '66%', size: 3.5, delay: 4.5, dur: 10.6, mobileHide: false },
   { left: '86%', top: '52%', size: 4, delay: 3.1, dur: 9.8, mobileHide: true },
 ] as const;
+
+const MOBILE_SUNLIT_MOTES = SUNLIT_MOTES.filter((m) => !m.mobileHide);
 
 const SKY_GRADIENTS = [
   'radial-gradient(ellipse 64% 44% at 22% 20%, rgba(255, 248, 218, 0.62) 0%, rgba(255, 244, 210, 0.16) 44%, rgba(255, 248, 224, 0) 74%), linear-gradient(180deg, #A3CBE0 0%, #E1ECE9 49%, #FBEED8 100%)',
@@ -110,7 +118,7 @@ const SKY_GRADIENTS = [
 
 interface PanoramicBackdropProps {
   scrollProgressRef: React.MutableRefObject<number>;
-  scrollSubscriberRef: React.MutableRefObject<((p: number) => void) | null>;
+  backdropApplyRef: React.MutableRefObject<((p: number) => void) | null>;
   breatheGlow: number;
   isMobile: boolean;
   reducedMotion: boolean;
@@ -118,11 +126,12 @@ interface PanoramicBackdropProps {
 
 /**
  * Memoized hand-painted panoramic countryside background.
- * Scroll parallax & canopy arrival are applied directly to SVG <g> DOM nodes via refs,
- * eliminating 100% of scroll-triggered React re-renders across the entire landscape!
+ * Scroll parallax & canopy arrival are applied directly to SVG <g> DOM nodes via refs
+ * with diff-guarded attribute caching, eliminating redundant SVG invalidations and
+ * 100% of scroll-triggered React re-renders across the entire landscape.
  */
 const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
-  ({ scrollProgressRef, scrollSubscriberRef, breatheGlow, isMobile, reducedMotion }) => {
+  ({ scrollProgressRef, backdropApplyRef, breatheGlow, isMobile, reducedMotion }) => {
     const skyDivRef = useRef<HTMLDivElement | null>(null);
     const sunCircleRef = useRef<SVGCircleElement | null>(null);
     const mountainsRef = useRef<SVGGElement | null>(null);
@@ -136,9 +145,44 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
     const lastSkyTierRef = useRef<number>(0);
     const breatheGlowRef = useRef(breatheGlow);
     breatheGlowRef.current = breatheGlow;
+    const isMobileRef = useRef(isMobile);
+    isMobileRef.current = isMobile;
+
+    const lastAttrRef = useRef({
+      p: -1,
+      sunCx: '290.0',
+      sunCy: '175.0',
+      sunR: '',
+      sunOpacity: '',
+      mountainsT: 'translate(0.0, 0)',
+      mountainsO: '1.000',
+      hillsT: 'translate(0.0, 0)',
+      villageO: '0.960',
+      treesT: 'translate(0.0, 0)',
+      treesO: '1.000',
+      meadowT: 'translate(0.0, 0)',
+      canopyO: '0.000',
+      fgFlowersT: 'translate(0.0, 0)',
+      bloomT: 'translate(26.0, 16)',
+      bloomO: '0.000',
+    });
 
     const applyScrollVisuals = useCallback((rawP: number) => {
       const p = clamp01(rawP);
+      const cache = lastAttrRef.current;
+
+      // Skip negligible sub-pixel scroll jitter on mobile to cut SVG raster invalidations
+      if (
+        isMobileRef.current &&
+        cache.p >= 0 &&
+        p !== 0 &&
+        p !== 1 &&
+        Math.abs(p - cache.p) < 0.002
+      ) {
+        return;
+      }
+      cache.p = p;
+
       const scrollCanopy = smoothstep(0.2, 0.78, p);
       const villageFade = 1 - smoothstep(0.18, 0.66, p) * 0.85;
       const meadowBloom = smoothstep(0.16, 0.62, p);
@@ -156,86 +200,128 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
 
       if (sunCircleRef.current) {
         const glow = breatheGlowRef.current;
-        sunCircleRef.current.setAttribute('cx', lerp(290, 920, scrollCanopy).toFixed(1));
-        sunCircleRef.current.setAttribute('cy', lerp(175, 225, scrollCanopy).toFixed(1));
-        sunCircleRef.current.setAttribute(
-          'r',
-          (lerp(280, 355, scrollCanopy) + glow * 36).toFixed(1)
-        );
+        const sunCx = lerp(290, 920, scrollCanopy).toFixed(1);
+        const sunCy = lerp(175, 225, scrollCanopy).toFixed(1);
+        const sunR = (lerp(280, 355, scrollCanopy) + glow * 36).toFixed(1);
+        if (sunCx !== cache.sunCx) {
+          cache.sunCx = sunCx;
+          sunCircleRef.current.setAttribute('cx', sunCx);
+        }
+        if (sunCy !== cache.sunCy) {
+          cache.sunCy = sunCy;
+          sunCircleRef.current.setAttribute('cy', sunCy);
+        }
+        if (sunR !== cache.sunR) {
+          cache.sunR = sunR;
+          sunCircleRef.current.setAttribute('r', sunR);
+        }
       }
 
       if (mountainsRef.current) {
-        mountainsRef.current.setAttribute(
-          'transform',
-          `translate(${mountainShiftX.toFixed(1)}, 0)`
-        );
-        mountainsRef.current.setAttribute('opacity', (1 - scrollCanopy * 0.28).toFixed(3));
+        const mountainsT = `translate(${mountainShiftX.toFixed(1)}, 0)`;
+        const mountainsO = (1 - scrollCanopy * 0.28).toFixed(3);
+        if (mountainsT !== cache.mountainsT) {
+          cache.mountainsT = mountainsT;
+          mountainsRef.current.setAttribute('transform', mountainsT);
+        }
+        if (mountainsO !== cache.mountainsO) {
+          cache.mountainsO = mountainsO;
+          mountainsRef.current.setAttribute('opacity', mountainsO);
+        }
       }
 
       if (hillsRef.current) {
-        hillsRef.current.setAttribute(
-          'transform',
-          `translate(${(hillShiftX * 0.55).toFixed(1)}, 0)`
-        );
+        const hillsT = `translate(${(hillShiftX * 0.55).toFixed(1)}, 0)`;
+        if (hillsT !== cache.hillsT) {
+          cache.hillsT = hillsT;
+          hillsRef.current.setAttribute('transform', hillsT);
+        }
       }
 
       if (villageGroupRef.current) {
-        villageGroupRef.current.setAttribute('opacity', (villageFade * 0.96).toFixed(3));
+        const villageO = (villageFade * 0.96).toFixed(3);
+        if (villageO !== cache.villageO) {
+          cache.villageO = villageO;
+          villageGroupRef.current.setAttribute('opacity', villageO);
+        }
       }
 
       if (treesRef.current) {
-        treesRef.current.setAttribute(
-          'transform',
-          `translate(${(hillShiftX * 0.72).toFixed(1)}, 0)`
-        );
-        treesRef.current.setAttribute('opacity', (1 - scrollCanopy * 0.25).toFixed(3));
+        const treesT = `translate(${(hillShiftX * 0.72).toFixed(1)}, 0)`;
+        const treesO = (1 - scrollCanopy * 0.25).toFixed(3);
+        if (treesT !== cache.treesT) {
+          cache.treesT = treesT;
+          treesRef.current.setAttribute('transform', treesT);
+        }
+        if (treesO !== cache.treesO) {
+          cache.treesO = treesO;
+          treesRef.current.setAttribute('opacity', treesO);
+        }
       }
 
       if (meadowRef.current) {
-        meadowRef.current.setAttribute(
-          'transform',
-          `translate(${(foregroundShiftX * 0.25).toFixed(1)}, 0)`
-        );
+        const meadowT = `translate(${(foregroundShiftX * 0.25).toFixed(1)}, 0)`;
+        if (meadowT !== cache.meadowT) {
+          cache.meadowT = meadowT;
+          meadowRef.current.setAttribute('transform', meadowT);
+        }
       }
 
       if (canopyGroupRef.current) {
-        canopyGroupRef.current.setAttribute('opacity', scrollCanopy.toFixed(3));
+        const canopyO = scrollCanopy.toFixed(3);
+        if (canopyO !== cache.canopyO) {
+          cache.canopyO = canopyO;
+          canopyGroupRef.current.setAttribute('opacity', canopyO);
+        }
       }
 
       if (foregroundFlowersRef.current) {
-        foregroundFlowersRef.current.setAttribute(
-          'transform',
-          `translate(${(foregroundShiftX * 0.16).toFixed(1)}, 0)`
-        );
+        const fgFlowersT = `translate(${(foregroundShiftX * 0.16).toFixed(1)}, 0)`;
+        if (fgFlowersT !== cache.fgFlowersT) {
+          cache.fgFlowersT = fgFlowersT;
+          foregroundFlowersRef.current.setAttribute('transform', fgFlowersT);
+        }
       }
 
       if (bloomFlowersRef.current) {
-        bloomFlowersRef.current.setAttribute(
-          'transform',
-          `translate(${(foregroundShiftX * 0.08 + 26).toFixed(1)}, 16)`
-        );
-        bloomFlowersRef.current.setAttribute('opacity', (meadowBloom * 0.72).toFixed(3));
+        const bloomT = `translate(${(foregroundShiftX * 0.08 + 26).toFixed(1)}, 16)`;
+        const bloomO = (meadowBloom * 0.72).toFixed(3);
+        if (bloomT !== cache.bloomT) {
+          cache.bloomT = bloomT;
+          bloomFlowersRef.current.setAttribute('transform', bloomT);
+        }
+        if (bloomO !== cache.bloomO) {
+          cache.bloomO = bloomO;
+          bloomFlowersRef.current.setAttribute('opacity', bloomO);
+        }
       }
     }, []);
 
     useEffect(() => {
-      scrollSubscriberRef.current = applyScrollVisuals;
+      backdropApplyRef.current = applyScrollVisuals;
+      lastAttrRef.current.p = -1;
       applyScrollVisuals(scrollProgressRef.current);
       return () => {
-        if (scrollSubscriberRef.current === applyScrollVisuals) {
-          scrollSubscriberRef.current = null;
+        if (backdropApplyRef.current === applyScrollVisuals) {
+          backdropApplyRef.current = null;
         }
       };
-    }, [applyScrollVisuals, scrollSubscriberRef, scrollProgressRef]);
+    }, [applyScrollVisuals, backdropApplyRef, scrollProgressRef]);
 
     useEffect(() => {
       if (sunCircleRef.current) {
         const scrollCanopy = smoothstep(0.2, 0.78, scrollProgressRef.current);
-        sunCircleRef.current.setAttribute(
-          'r',
-          (lerp(280, 355, scrollCanopy) + breatheGlow * 36).toFixed(1)
-        );
-        sunCircleRef.current.setAttribute('opacity', (0.78 + breatheGlow * 0.14).toFixed(3));
+        const sunR = (lerp(280, 355, scrollCanopy) + breatheGlow * 36).toFixed(1);
+        const sunOpacity = (0.78 + breatheGlow * 0.14).toFixed(3);
+        const cache = lastAttrRef.current;
+        if (sunR !== cache.sunR) {
+          cache.sunR = sunR;
+          sunCircleRef.current.setAttribute('r', sunR);
+        }
+        if (sunOpacity !== cache.sunOpacity) {
+          cache.sunOpacity = sunOpacity;
+          sunCircleRef.current.setAttribute('opacity', sunOpacity);
+        }
       }
     }, [breatheGlow, scrollProgressRef]);
 
@@ -275,18 +361,16 @@ const PanoramicBackdrop = React.memo<PanoramicBackdropProps>(
 
           {/* Delicate floating painted petals in the sky */}
           <g opacity={0.82}>
-            {(isMobile ? SKY_PETALS.filter((_, idx) => idx % 2 === 0) : SKY_PETALS).map(
-              (dot, idx) => (
-                <circle
-                  key={idx}
-                  cx={dot.x}
-                  cy={dot.y}
-                  r={dot.r}
-                  fill={dot.c}
-                  opacity={0.75}
-                />
-              )
-            )}
+            {(isMobile ? MOBILE_SKY_PETALS : SKY_PETALS).map((dot, idx) => (
+              <circle
+                key={idx}
+                cx={dot.x}
+                cy={dot.y}
+                r={dot.r}
+                fill={dot.c}
+                opacity={0.75}
+              />
+            ))}
           </g>
 
           {/* Occasional distant storybook birds gliding across the far hills */}
@@ -486,12 +570,8 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
   ({ introVisible, showCanopyPetals, isMobile, reducedMotion }) => {
     if (reducedMotion || !introVisible) return null;
 
-    const heroPetals = isMobile
-      ? HERO_FALLING_PETALS.filter((p) => !p.mobileHide)
-      : HERO_FALLING_PETALS;
-    const motes = isMobile
-      ? SUNLIT_MOTES.filter((m) => !m.mobileHide)
-      : SUNLIT_MOTES;
+    const heroPetals = isMobile ? MOBILE_HERO_FALLING_PETALS : HERO_FALLING_PETALS;
+    const motes = isMobile ? MOBILE_SUNLIT_MOTES : SUNLIT_MOTES;
 
     return (
       <>
@@ -499,7 +579,7 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
           {heroPetals.map((petal, idx) => (
             <span
               key={idx}
-              className="absolute block will-change-transform"
+              className="storybook-decorative-anim absolute block will-change-transform"
               style={{
                 left: petal.left,
                 top: '-4vh',
@@ -517,7 +597,7 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
           {motes.map((mote, idx) => (
             <span
               key={`mote-${idx}`}
-              className="animate-mote-float absolute block rounded-full will-change-transform"
+              className="storybook-decorative-anim animate-mote-float absolute block rounded-full will-change-transform"
               style={{
                 left: mote.left,
                 top: mote.top,
@@ -538,7 +618,7 @@ const AmbientPetalsOverlay = React.memo<AmbientPetalsOverlayProps>(
             {[0, 1, 2, 3, 4, 5].map((idx) => (
               <span
                 key={idx}
-                className="absolute block rounded-full will-change-transform"
+                className="storybook-decorative-anim absolute block rounded-full will-change-transform"
                 style={{
                   left: `${14 + idx * 14.5}%`,
                   top: '-4vh',
@@ -567,116 +647,141 @@ AmbientPetalsOverlay.displayName = 'AmbientPetalsOverlay';
  *    Girl smoothly walks there, sits down, and ONLY then starts 4-phase slow breathing.
  * 3) Separate scroll-driven relaxation ONLY when breathing is idle.
  */
-export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
-  scrollProgressRef,
-  scrollSubscriberRef,
-  scrollZone,
-  leadButterflyRef,
-  introPhase,
-  slowBreathing,
-  onBreathingSpotReached,
-  onOpenChat,
-  isChatOpen,
-  isMobile,
-  isBackgroundSuspended,
-  reducedMotion,
-}) => {
-  const girlContainerRef = useRef<HTMLDivElement | null>(null);
-  const puppyContainerRef = useRef<HTMLDivElement | null>(null);
+export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.memo(
+  ({
+    scrollProgressRef,
+    scrollSubscriberRef,
+    scrollZone,
+    leadButterflyRef,
+    introPhase,
+    slowBreathing,
+    onBreathingSpotReached,
+    onOpenChat,
+    isChatOpen,
+    isMobile,
+    isBackgroundSuspended,
+    reducedMotion,
+    isMobileScrollingRef,
+    subscribeMobileScrolling,
+  }) => {
+    const girlContainerRef = useRef<HTMLDivElement | null>(null);
+    const puppyContainerRef = useRef<HTMLDivElement | null>(null);
+    const backdropApplyRef = useRef<((p: number) => void) | null>(null);
+    const girlXRef = useRef(75);
+    const resumePhysicsLoopRef = useRef<(() => void) | null>(null);
 
-  const breathingStatusRef = useRef<SlowBreathStatus>(slowBreathing.status);
-  useEffect(() => {
-    breathingStatusRef.current = slowBreathing.status;
-  }, [slowBreathing.status]);
+    const breathingStatusRef = useRef<SlowBreathStatus>(slowBreathing.status);
+    useEffect(() => {
+      breathingStatusRef.current = slowBreathing.status;
+      resumePhysicsLoopRef.current?.();
+    }, [slowBreathing.status]);
 
-  const onBreathingSpotReachedRef = useRef(onBreathingSpotReached);
-  useEffect(() => {
-    onBreathingSpotReachedRef.current = onBreathingSpotReached;
-  }, [onBreathingSpotReached]);
+    const onBreathingSpotReachedRef = useRef(onBreathingSpotReached);
+    useEffect(() => {
+      onBreathingSpotReachedRef.current = onBreathingSpotReached;
+    }, [onBreathingSpotReached]);
 
-  const introPhaseRef = useRef(introPhase);
-  useEffect(() => {
-    introPhaseRef.current = introPhase;
-  }, [introPhase]);
+    const introPhaseRef = useRef(introPhase);
+    useEffect(() => {
+      introPhaseRef.current = introPhase;
+      resumePhysicsLoopRef.current?.();
+    }, [introPhase]);
 
-  const [girlPose, setGirlPose] = useState<GirlPose>('curious');
-  const [puppyPose, setPuppyPose] = useState<PuppyPose>('curious');
-  const [girlFacing, setGirlFacing] = useState<'left' | 'right'>('left');
-  const [puppyFacing, setPuppyFacing] = useState<'left' | 'right'>('left');
-  const [walkPhase, setWalkPhase] = useState(0);
-  const [puppyWalkPhase, setPuppyWalkPhase] = useState(0);
-  const [puppyJumpArc, setPuppyJumpArc] = useState(0);
-  const [headTilt, setHeadTilt] = useState(0);
-  const [isBlinking, setIsBlinking] = useState(false);
-  const [isPuppyBlinking, setIsPuppyBlinking] = useState(false);
-  const [girlAnchorX, setGirlAnchorX] = useState(75);
-  const [isGirlHovered, setIsGirlHovered] = useState(false);
-  const [isGirlFocusVisible, setIsGirlFocusVisible] = useState(false);
+    // Fan out scroll updates to both the SVG backdrop and the auto-sleeping character physics loop
+    useEffect(() => {
+      const onScrollUpdate = (p: number) => {
+        backdropApplyRef.current?.(p);
+        resumePhysicsLoopRef.current?.();
+      };
+      scrollSubscriberRef.current = onScrollUpdate;
+      onScrollUpdate(scrollProgressRef.current);
+      return () => {
+        if (scrollSubscriberRef.current === onScrollUpdate) {
+          scrollSubscriberRef.current = null;
+        }
+      };
+    }, [scrollSubscriberRef, scrollProgressRef]);
 
-  // Selective cute thought bubble state (hidden whenever slow breathing is active/paused/approaching)
-  const [activeThought, setActiveThought] = useState<string | null>(null);
-  const [thoughtVisible, setThoughtVisible] = useState(false);
-  const thoughtVisibleRef = useRef(false);
-  const thoughtTimerRef = useRef<number | null>(null);
-  const chaseThoughtIndexRef = useRef(0);
-  const scrollTreeThoughtShownRef = useRef(false);
+    const [girlPose, setGirlPose] = useState<GirlPose>('curious');
+    const [puppyPose, setPuppyPose] = useState<PuppyPose>('curious');
+    const [girlFacing, setGirlFacing] = useState<'left' | 'right'>('left');
+    const [puppyFacing, setPuppyFacing] = useState<'left' | 'right'>('left');
+    const [walkPhase, setWalkPhase] = useState(0);
+    const [puppyWalkPhase, setPuppyWalkPhase] = useState(0);
+    const [puppyJumpArc, setPuppyJumpArc] = useState(0);
+    const [headTilt, setHeadTilt] = useState(0);
+    const [isBlinking, setIsBlinking] = useState(false);
+    const [isPuppyBlinking, setIsPuppyBlinking] = useState(false);
+    const [girlAnchorX, setGirlAnchorX] = useState(75);
+    const [isGirlHovered, setIsGirlHovered] = useState(false);
+    const [isGirlFocusVisible, setIsGirlFocusVisible] = useState(false);
 
-  const hideThought = useCallback(() => {
-    if (thoughtTimerRef.current !== null) {
-      window.clearTimeout(thoughtTimerRef.current);
-      thoughtTimerRef.current = null;
-    }
-    if (thoughtVisibleRef.current) {
-      thoughtVisibleRef.current = false;
-      setThoughtVisible(false);
-    }
-  }, []);
+    // Selective cute thought bubble state (hidden whenever slow breathing is active/paused/approaching)
+    const [activeThought, setActiveThought] = useState<string | null>(null);
+    const [thoughtVisible, setThoughtVisible] = useState(false);
+    const thoughtVisibleRef = useRef(false);
+    const thoughtTimerRef = useRef<number | null>(null);
+    const chaseThoughtIndexRef = useRef(0);
+    const scrollTreeThoughtShownRef = useRef(false);
 
-  const triggerThought = useCallback((message: string, durationMs = 3400) => {
-    if (thoughtTimerRef.current !== null) {
-      window.clearTimeout(thoughtTimerRef.current);
-    }
-    setActiveThought(message);
-    if (!thoughtVisibleRef.current) {
-      thoughtVisibleRef.current = true;
-      setThoughtVisible(true);
-    }
-    thoughtTimerRef.current = window.setTimeout(() => {
-      thoughtTimerRef.current = null;
-      if (thoughtVisibleRef.current) {
-        thoughtVisibleRef.current = false;
-        setThoughtVisible(false);
-      }
-    }, durationMs);
-  }, []);
-
-  useEffect(() => {
-    return () => {
+    const hideThought = useCallback(() => {
       if (thoughtTimerRef.current !== null) {
         window.clearTimeout(thoughtTimerRef.current);
         thoughtTimerRef.current = null;
       }
-    };
-  }, []);
+      if (thoughtVisibleRef.current) {
+        thoughtVisibleRef.current = false;
+        setThoughtVisible(false);
+      }
+    }, []);
 
-  const isNearHeroTop = scrollZone === 'top';
-  const scrollThoughtZone = scrollZone;
+    const triggerThought = useCallback((message: string, durationMs = 3400) => {
+      if (thoughtTimerRef.current !== null) {
+        window.clearTimeout(thoughtTimerRef.current);
+      }
+      // Sync current horizontal position right as the thought bubble opens
+      const nextAnchor = Math.round(girlXRef.current);
+      setGirlAnchorX((prev) => (prev === nextAnchor ? prev : nextAnchor));
+      setActiveThought(message);
+      if (!thoughtVisibleRef.current) {
+        thoughtVisibleRef.current = true;
+        setThoughtVisible(true);
+      }
+      thoughtTimerRef.current = window.setTimeout(() => {
+        thoughtTimerRef.current = null;
+        if (thoughtVisibleRef.current) {
+          thoughtVisibleRef.current = false;
+          setThoughtVisible(false);
+        }
+      }, durationMs);
+    }, []);
 
-  const isSuspendedRef = useRef(isBackgroundSuspended);
-  const isMobileRef = useRef(isMobile);
-  const resumePhysicsLoopRef = useRef<(() => void) | null>(null);
+    useEffect(() => {
+      return () => {
+        if (thoughtTimerRef.current !== null) {
+          window.clearTimeout(thoughtTimerRef.current);
+          thoughtTimerRef.current = null;
+        }
+      };
+    }, []);
 
-  useEffect(() => {
-    isMobileRef.current = isMobile;
-  }, [isMobile]);
+    const isNearHeroTop = scrollZone === 'top';
+    const scrollThoughtZone = scrollZone;
 
-  useEffect(() => {
-    const wasSuspended = isSuspendedRef.current;
-    isSuspendedRef.current = isBackgroundSuspended;
-    if (wasSuspended && !isBackgroundSuspended) {
-      resumePhysicsLoopRef.current?.();
-    }
-  }, [isBackgroundSuspended]);
+    const isSuspendedRef = useRef(isBackgroundSuspended);
+    const isMobileRef = useRef(isMobile);
+
+    useEffect(() => {
+      isMobileRef.current = isMobile;
+    }, [isMobile]);
+
+    useEffect(() => {
+      const wasSuspended = isSuspendedRef.current;
+      isSuspendedRef.current = isBackgroundSuspended;
+      if (wasSuspended && !isBackgroundSuspended) {
+        resumePhysicsLoopRef.current?.();
+      }
+    }, [isBackgroundSuspended]);
 
   // Occasional selective thoughts during Hero butterfly chasing (strictly suppressed during breathing)
   useEffect(() => {
@@ -746,7 +851,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     }
   }, [scrollThoughtZone, slowBreathing.status, triggerThought, hideThought]);
 
-  // Natural gentle eye blinking (independent cadences for girl & puppy; skipped while suspended)
+  // Natural gentle eye blinking (independent cadences for girl & puppy; skipped while suspended or actively scrolling on mobile)
   useEffect(() => {
     if (reducedMotion || isBackgroundSuspended) return;
     let blinkTimeout = 0;
@@ -756,7 +861,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
     const scheduleGirlBlink = () => {
       blinkTimeout = window.setTimeout(() => {
-        if (!document.hidden && !isSuspendedRef.current) {
+        if (!document.hidden && !isSuspendedRef.current && !isMobileScrollingRef?.current) {
           setIsBlinking(true);
           openTimeout = window.setTimeout(() => {
             setIsBlinking(false);
@@ -770,7 +875,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
 
     const schedulePuppyBlink = () => {
       puppyBlinkTimeout = window.setTimeout(() => {
-        if (!document.hidden && !isSuspendedRef.current) {
+        if (!document.hidden && !isSuspendedRef.current && !isMobileScrollingRef?.current) {
           setIsPuppyBlinking(true);
           puppyOpenTimeout = window.setTimeout(() => {
             setIsPuppyBlinking(false);
@@ -790,7 +895,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       window.clearTimeout(puppyBlinkTimeout);
       window.clearTimeout(puppyOpenTimeout);
     };
-  }, [reducedMotion, isBackgroundSuspended]);
+  }, [reducedMotion, isBackgroundSuspended, isMobileScrollingRef]);
 
   // Under prefers-reduced-motion, snap character positions cleanly on state/scroll changes without running a 60fps loop
   useEffect(() => {
@@ -848,6 +953,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         puppyContainerRef.current.style.transform = `translate3d(${px.toFixed(2)}vw, ${py.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
       }
 
+      girlXRef.current = gx;
       setGirlPose(nextGPose);
       setPuppyPose(nextPPose);
       setGirlFacing('left');
@@ -868,16 +974,18 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     };
   }, [reducedMotion, slowBreathing.status, scrollZone, scrollProgressRef]);
 
-  // Unified continuous physics loop (60fps compositor transforms + isolated character stride updates,
-  // zero background re-renders, visibility-aware pausing when tab is hidden)
+  // Unified continuous physics loop (GPU compositor transforms + isolated character stride updates,
+  // auto-sleeps with 0% CPU when characters have settled under the tree or during seated breathing,
+  // and wakes immediately on scroll, breathing, intro, resize, or visibility changes)
   useEffect(() => {
     if (reducedMotion) return;
 
     let cachedVw = window.innerWidth;
-    const onResize = () => {
-      cachedVw = window.innerWidth;
-    };
-    window.addEventListener('resize', onResize, { passive: true });
+    let rafId = 0;
+    let lastTime = performance.now();
+    let lastFrameAt = 0;
+    let lastGirlTransform = '';
+    let lastPuppyTransform = '';
 
     const girl = {
       x: 75,
@@ -909,10 +1017,6 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       departureY: 77.5,
     };
 
-    let rafId = 0;
-    let lastTime = performance.now();
-    let lastFrameAt = 0;
-
     let committedGirlPose: GirlPose = 'curious';
     let committedPuppyPose: PuppyPose = 'curious';
     let committedGirlFacing: 'left' | 'right' = 'left';
@@ -930,8 +1034,10 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       }
 
       const mobileNow = isMobileRef.current;
-      // On mobile, pace physics cleanly (~40fps) to leave ample frame headroom for touch & scrolling
-      if (mobileNow && now - lastFrameAt < 22) {
+      const mobileScrollingNow = mobileNow && Boolean(isMobileScrollingRef?.current);
+      // On mobile, pace physics cleanly (~31-35fps) to leave generous frame headroom for touch & scrolling
+      const minMobileIntervalMs = mobileScrollingNow ? 32 : 28;
+      if (mobileNow && now - lastFrameAt < minMobileIntervalMs) {
         rafId = requestAnimationFrame(tick);
         return;
       }
@@ -1300,16 +1406,25 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
           ? 0
           : Math.max(-7, Math.min(5, verticalDelta * 0.16));
       girl.headTilt += (targetHeadTilt - girl.headTilt) * Math.min(1, dt * 6.5);
+      girlXRef.current = girl.x;
 
-      // Apply 60fps GPU compositor-only transforms directly to character containers
+      // Apply GPU compositor-only transforms directly to character containers (skip redundant DOM writes)
       if (girlContainerRef.current) {
-        girlContainerRef.current.style.transform = `translate3d(${girl.x.toFixed(2)}vw, ${girl.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${girl.scale.toFixed(3)})`;
+        const nextGirlTransform = `translate3d(${girl.x.toFixed(2)}vw, ${girl.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${girl.scale.toFixed(3)})`;
+        if (nextGirlTransform !== lastGirlTransform) {
+          lastGirlTransform = nextGirlTransform;
+          girlContainerRef.current.style.transform = nextGirlTransform;
+        }
       }
       if (puppyContainerRef.current) {
-        puppyContainerRef.current.style.transform = `translate3d(${puppy.x.toFixed(2)}vw, ${puppy.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${puppy.scale.toFixed(3)})`;
+        const nextPuppyTransform = `translate3d(${puppy.x.toFixed(2)}vw, ${puppy.y.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${puppy.scale.toFixed(3)})`;
+        if (nextPuppyTransform !== lastPuppyTransform) {
+          lastPuppyTransform = nextPuppyTransform;
+          puppyContainerRef.current.style.transform = nextPuppyTransform;
+        }
       }
 
-      // Sync ONLY changed React props — full 60fps for active limb movement,
+      // Sync ONLY changed React props — full 60fps on desktop, reduced-churn cadence on mobile,
       // and ZERO React updates when characters are stationary/idle (CSS GPU animations handle idle life)
       if (nextGirlPose !== committedGirlPose) {
         committedGirlPose = nextGirlPose;
@@ -1328,7 +1443,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         setPuppyFacing(puppy.facing);
       }
 
-      const strideStep = mobileNow ? 0.14 : 0.06;
+      const strideStep = mobileNow ? (mobileScrollingNow ? 0.34 : 0.24) : 0.06;
       if (girlStepping && Math.abs(girl.stride - committedWalkPhase) >= strideStep) {
         committedWalkPhase = girl.stride;
         setWalkPhase(girl.stride);
@@ -1339,22 +1454,57 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       }
 
       const nextJumpArc = nextPuppyPose === 'jumping' ? puppy.jumpProgress : 0;
-      const jumpStep = mobileNow ? 0.04 : 0.002;
+      const jumpStep = mobileNow ? 0.06 : 0.002;
       if (Math.abs(nextJumpArc - committedJumpArc) > jumpStep) {
         committedJumpArc = nextJumpArc;
         setPuppyJumpArc(nextJumpArc);
       }
 
-      const roundedAnchorX = Math.round(girl.x);
-      if (Math.abs(roundedAnchorX - committedAnchorX) >= (mobileNow ? 5 : 2)) {
-        committedAnchorX = roundedAnchorX;
-        setGirlAnchorX(roundedAnchorX);
+      // On mobile, only commit anchorX while a thought bubble is visible (hover bubble is desktop-only)
+      if (!mobileNow || thoughtVisibleRef.current) {
+        const roundedAnchorX = Math.round(girl.x);
+        if (Math.abs(roundedAnchorX - committedAnchorX) >= (mobileNow ? 5 : 2)) {
+          committedAnchorX = roundedAnchorX;
+          setGirlAnchorX(roundedAnchorX);
+        }
       }
 
       const roundedHeadTilt = Number(girl.headTilt.toFixed(1));
-      if (Math.abs(roundedHeadTilt - committedHeadTilt) >= (mobileNow ? 0.65 : 0.25)) {
-        committedHeadTilt = roundedHeadTilt;
-        setHeadTilt(roundedHeadTilt);
+      const headTiltStep = mobileNow ? 1.2 : 0.25;
+      if (
+        Math.abs(roundedHeadTilt - committedHeadTilt) >= headTiltStep ||
+        (targetHeadTilt === 0 && committedHeadTilt !== 0 && Math.abs(roundedHeadTilt) < 0.1)
+      ) {
+        committedHeadTilt = targetHeadTilt === 0 && Math.abs(roundedHeadTilt) < 0.1 ? 0 : roundedHeadTilt;
+        setHeadTilt(committedHeadTilt);
+      }
+
+      // Auto-sleep the physics loop when characters have completely settled into a stationary state
+      // (questionnaire tree rest, seated breathing, or pre-character intro). Wakes immediately on scroll/state change.
+      const girlSettled =
+        Math.abs(dxGirl) < 0.12 &&
+        Math.abs(targetGirlY - girl.y) < 0.12 &&
+        Math.abs(targetGirlScale - girl.scale) < 0.004 &&
+        girlSpeed < 0.12;
+      const puppySettled =
+        Math.abs(dxPuppy) < 0.12 &&
+        Math.abs(targetPuppyY - puppy.y) < 0.12 &&
+        Math.abs(targetPuppyScale - puppy.scale) < 0.004 &&
+        puppySpeed < 0.12;
+      const headSettled = Math.abs(targetHeadTilt - girl.headTilt) < 0.12 && committedHeadTilt === 0;
+      const shouldSleep =
+        introPhaseRef.current < 2 ||
+        (isBreathingSeated && girlSettled && puppySettled && headSettled) ||
+        (isScrollingToQuiz &&
+          girl.seatedAtTree &&
+          nextPuppyPose === 'sleeping' &&
+          girlSettled &&
+          puppySettled &&
+          headSettled);
+
+      if (shouldSleep) {
+        rafId = 0;
+        return;
       }
 
       rafId = requestAnimationFrame(tick);
@@ -1363,10 +1513,17 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
     const startLoop = () => {
       if (rafId || document.hidden || isSuspendedRef.current) return;
       lastTime = performance.now();
+      lastFrameAt = 0;
       rafId = requestAnimationFrame(tick);
     };
 
     resumePhysicsLoopRef.current = startLoop;
+
+    const onResize = () => {
+      cachedVw = window.innerWidth;
+      startLoop();
+    };
+    window.addEventListener('resize', onResize, { passive: true });
 
     const handleVisibility = () => {
       if (document.hidden) {
@@ -1379,16 +1536,25 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       }
     };
 
+    const unsubscribeScrollActivity = subscribeMobileScrolling
+      ? subscribeMobileScrolling((scrolling) => {
+          if (!scrolling) {
+            startLoop();
+          }
+        })
+      : undefined;
+
     document.addEventListener('visibilitychange', handleVisibility);
     startLoop();
 
     return () => {
       resumePhysicsLoopRef.current = null;
+      unsubscribeScrollActivity?.();
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [reducedMotion, scrollProgressRef, leadButterflyRef]);
+  }, [reducedMotion, scrollProgressRef, leadButterflyRef, isMobileScrollingRef, subscribeMobileScrolling]);
 
   const showCanopyPetals =
     scrollZone === 'tree' || scrollZone === 'settled' || scrollZone === 'bottom';
@@ -1426,7 +1592,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <PanoramicBackdrop
           scrollProgressRef={scrollProgressRef}
-          scrollSubscriberRef={scrollSubscriberRef}
+          backdropApplyRef={backdropApplyRef}
           breatheGlow={quantizedBreatheGlow}
           isMobile={isMobile}
           reducedMotion={reducedMotion}
@@ -1579,4 +1745,6 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       />
     </div>
   );
-};
+  }
+);
+StorybookWorldStage.displayName = 'StorybookWorldStage';
