@@ -370,7 +370,7 @@ export default function App() {
   return (
     <div
       ref={rootRef}
-      className={`relative min-h-screen overflow-x-clip text-[#332b25] ${pageHidden ? 'page-hidden' : ''} ${reducedMotion ? 'reduced-motion' : ''}`}
+      className={`relative min-h-[100svh] overflow-x-clip text-[#332b25] sm:min-h-screen ${pageHidden ? 'page-hidden' : ''} ${reducedMotion ? 'reduced-motion' : ''}`}
     >
       {/* Fixed full-viewport hand-painted living countryside world */}
       <StorybookWorldStage
@@ -480,7 +480,7 @@ export default function App() {
       </header>
 
       {/* Main content */}
-      <main className="pointer-events-none relative z-30">
+      <main className="pointer-events-none relative z-30 flex min-h-[100svh] flex-col sm:min-h-screen">
         {/* ================================================================
             SECTION 01 — HERO
             ================================================================ */}
@@ -574,7 +574,7 @@ export default function App() {
             >
               <span>Scroll down and join our little adventure</span>
               <ChevronDown
-                className={`h-4 w-4 ${showScrollCue && !reducedMotion ? 'animate-gentle-float' : ''}`}
+                className={`h-4 w-4 ${showScrollCue && !reducedMotion && !isMobile ? 'animate-gentle-float' : ''}`}
                 aria-hidden="true"
               />
             </div>
@@ -588,7 +588,7 @@ export default function App() {
           ref={assessmentSectionRef}
           id="scene-assessment"
           aria-label="Personalized mental wellness assessment"
-          className="relative flex min-h-screen flex-col justify-center px-3 pt-14 pb-6 sm:px-10 sm:pt-24 sm:pb-12 lg:px-16"
+          className="relative flex min-h-0 flex-col justify-start px-3 pt-16 pb-4 sm:min-h-screen sm:justify-center sm:px-10 sm:pt-24 sm:pb-12 lg:px-16"
         >
           {/* Delicate painted botanical sprig bridging the hero meadow into the quiet reflection space */}
           <div className="mx-auto mb-2.5 flex w-full max-w-6xl justify-start sm:mb-6 lg:mb-8" aria-hidden="true">
@@ -599,7 +599,7 @@ export default function App() {
             <div className="pointer-events-auto min-w-0 lg:col-span-8">
               <Suspense
                 fallback={
-                  <div className="storybook-sheet flex min-h-[420px] items-center justify-center p-6 text-sm text-[#6b5d54]">
+                  <div className="storybook-sheet flex min-h-[380px] items-center justify-center p-6 text-sm text-[#6b5d54] sm:min-h-[420px]">
                     Opening your reflection space…
                   </div>
                 }
@@ -615,7 +615,7 @@ export default function App() {
         {/* Designated end-of-page resting area above the footer */}
         <div
           ref={endAreaRef}
-          className="relative z-30 flex min-h-[155px] w-full items-end justify-start pt-5 pb-2 sm:min-h-[104px] sm:items-center sm:justify-center sm:py-6"
+          className="relative z-30 flex min-h-[120px] w-full shrink-0 items-end justify-start pt-4 pb-3 sm:min-h-[104px] sm:items-center sm:justify-center sm:py-6"
           style={{
             paddingLeft: 'max(0.875rem, env(safe-area-inset-left))',
             paddingRight: 'max(0.875rem, env(safe-area-inset-right))',
@@ -707,12 +707,12 @@ export default function App() {
 
         {/* Quiet storybook footer with hand-drawn ink top rule & mobile safe-area inset */}
         <footer
-          className="storybook-footer pointer-events-auto relative z-30"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+          className="storybook-footer pointer-events-auto relative z-30 mt-auto h-auto min-h-0 w-full shrink-0 overflow-visible opacity-100"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
           <SketchDivider color="rgba(92, 77, 65, 0.24)" />
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-1 px-4 py-3 text-[11px] text-[#6f6257] sm:flex-row sm:items-center sm:gap-4 sm:px-8 sm:py-3.5">
-            <p className="font-editorial inline-flex shrink-0 items-center gap-1.5 text-xs text-[#3d332c]">
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-1.5 px-4 py-3 text-[11px] text-[#5c5047] sm:flex-row sm:items-center sm:gap-4 sm:px-8 sm:py-3.5">
+            <p className="font-editorial inline-flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-[#3d332c]">
               <span>MindScope</span>
               <span aria-hidden="true" className="text-[#5e6f49]/75">
                 ·
@@ -721,7 +721,7 @@ export default function App() {
                 quiet space for your mind
               </span>
             </p>
-            <p className="max-w-lg text-[10.5px] leading-snug sm:text-right sm:text-[11px]">
+            <p className="min-w-0 max-w-lg text-[10.5px] leading-snug text-[#5c5047] sm:text-right sm:text-[11px]">
               MindScope is a peaceful self-reflection and mental wellness space. It is informational only and does not diagnose medical conditions or replace professional mental healthcare.
             </p>
           </div>

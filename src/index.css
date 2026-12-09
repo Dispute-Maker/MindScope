@@ -26,7 +26,6 @@
     font-family: var(--font-sans);
     background-color: var(--color-paper);
     color: var(--color-ink);
-    overflow-x: clip;
   }
 
   body {
@@ -1378,22 +1377,48 @@
   background-image: linear-gradient(165deg, rgba(252, 249, 241, 0.56) 0%, rgba(247, 242, 231, 0.44) 100%);
 }
 
-/* Mobile GPU & Compositor Optimization:
-   Eliminate multi-pass backdrop-filter blur readbacks over the living canvas on narrow screens
-   while preserving MindScope's exact warm translucent watercolor surfaces & crisp readability. */
+/* Fixed storybook world stage:
+   On desktop, spans the full viewport (`inset: 0`).
+   On mobile (<768px), locked to static `100lvh` from `top: 0` so Chrome/Safari dynamic address-bar
+   collapse/expand NEVER resizes the SVG landscape, shifts background alignment, or exposes a cream
+   gap beneath the footer. */
+.storybook-stage-fixed {
+  position: fixed;
+  inset: 0;
+}
+
+/* Mobile GPU, Viewport & Animation Stabilization:
+   1) Static 100lvh fixed stage prevents background shifting & bottom gaps during URL-bar resize.
+   2) Eliminates multi-pass backdrop-filter blur readbacks over the living canvas on narrow screens
+      while preserving MindScope's exact warm translucent watercolor surfaces & crisp readability.
+   3) Disables nonessential continuous decorative SVG/CSS animations on mobile so native touch
+      scrolling stays completely smooth without affecting desktop. */
 @media (max-width: 767px) {
+  .storybook-stage-fixed {
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    height: 100vh;
+    height: 100lvh;
+  }
+
   .storybook-header,
   .storybook-header-scrolled,
   .storybook-footer,
   .storybook-sheet,
   .storybook-note-card,
-  .storybook-intro-panel {
+  .storybook-intro-panel,
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
   .storybook-header {
-    background-color: rgba(247, 243, 234, 0.78);
+    background-color: rgba(247, 243, 234, 0.84);
   }
 
   .storybook-header-scrolled {
@@ -1416,6 +1441,29 @@
 
   .storybook-intro-panel {
     background-image: linear-gradient(165deg, rgba(252, 249, 241, 0.56) 0%, rgba(247, 242, 231, 0.44) 100%);
+  }
+
+  .animate-cloud-drift,
+  .animate-bird-glide,
+  .animate-bird-glide-reverse,
+  .animate-bird-wing,
+  .animate-tree-sway,
+  .animate-tree-sway-alt,
+  .animate-meadow-sway,
+  .animate-meadow-sway-slow,
+  .animate-meadow-sway-gentle,
+  .animate-meadow-wave-a,
+  .animate-meadow-wave-b,
+  .animate-meadow-wave-c,
+  .animate-ambient-sunlight,
+  .animate-mote-float,
+  .animate-chimney-smoke,
+  .animate-gentle-float,
+  .animate-girl-hair-sway,
+  .animate-girl-head-sway,
+  .animate-ear-perk,
+  .animate-puppy-head-tilt {
+    animation: none !important;
   }
 }
 

@@ -150,6 +150,7 @@ const BUTTERFLY_BLUEPRINTS: ButterflyBlueprint[] = [
 
 // Stable pre-sliced blueprint arrays so activeBlueprints never churns references on re-renders
 const BLUEPRINTS_BY_COUNT: Record<number, ButterflyBlueprint[]> = {
+  1: BUTTERFLY_BLUEPRINTS.slice(0, 1),
   2: BUTTERFLY_BLUEPRINTS.slice(0, 2),
   3: BUTTERFLY_BLUEPRINTS.slice(0, 3),
   4: BUTTERFLY_BLUEPRINTS.slice(0, 4),
@@ -223,7 +224,7 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
     lifecycleRef,
     subscribeLifecycle,
   }) => {
-    const clampedCount = Math.max(2, Math.min(5, butterflyCount));
+    const clampedCount = Math.max(1, Math.min(5, butterflyCount));
     const activeBlueprints = BLUEPRINTS_BY_COUNT[clampedCount] ?? BUTTERFLY_BLUEPRINTS;
 
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -617,7 +618,7 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
 
     const isVisuallyHidden = !introReady || !isHeroVisible;
     const isPausedContainer = !isHeroVisible || isOverlayActive;
-    const promoteLayer = performanceProfile === 'high';
+    const promoteLayer = performanceProfile === 'high' && !isMobile;
 
     return (
       <div

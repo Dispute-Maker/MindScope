@@ -22,6 +22,8 @@ export interface PerformanceBudget {
   compactLandscape: boolean;
   pauseDecorationsOnScroll: boolean;
   useDirectScroll: boolean;
+  enableParallax: boolean;
+  enableCharacterChase: boolean;
 }
 
 interface NavigatorConnectionLike {
@@ -92,16 +94,47 @@ export function getPerformanceBudget(
   profile: PerformanceProfile,
   isMobile: boolean
 ): PerformanceBudget {
+  // Dedicated mobile performance profile: prioritize native scroll smoothness,
+  // stable static background framing, and low GPU/CPU load across all smartphones
+  // (including multi-core devices) without affecting desktop profiles.
+  if (isMobile) {
+    const isLowMobile = profile === 'low';
+    return {
+      profile,
+      butterflyCount: isLowMobile ? 1 : 2,
+      butterflyFrameMs: isLowMobile ? 50 : 42,
+      characterFrameMs: 0,
+      characterStrideStep: 0.35,
+      characterScrollingStrideStep: 0.45,
+      characterHeadTiltStep: 1.5,
+      characterJumpStep: 0.1,
+      breathingProgressStep: isLowMobile ? 0.032 : 0.022,
+      animateSecondaryDetails: false,
+      animateTreeSway: false,
+      animateMeadowWaves: false,
+      animateAmbientSunlight: false,
+      animateSkyClouds: false,
+      animateSkyBirds: false,
+      showAmbientPetals: false,
+      compactLandscape: true,
+      pauseDecorationsOnScroll: true,
+      useDirectScroll: true,
+      enableParallax: false,
+      enableCharacterChase: false,
+    };
+  }
+
+  // DESKTOP PROFILES (preserved unchanged)
   if (profile === 'low') {
     return {
       profile,
-      butterflyCount: isMobile ? 2 : 3,
-      butterflyFrameMs: isMobile ? 38 : 33,
-      characterFrameMs: isMobile ? 36 : 30,
-      characterStrideStep: isMobile ? 0.3 : 0.16,
-      characterScrollingStrideStep: isMobile ? 0.38 : 0.24,
-      characterHeadTiltStep: isMobile ? 1.4 : 0.8,
-      characterJumpStep: isMobile ? 0.08 : 0.04,
+      butterflyCount: 3,
+      butterflyFrameMs: 33,
+      characterFrameMs: 30,
+      characterStrideStep: 0.16,
+      characterScrollingStrideStep: 0.24,
+      characterHeadTiltStep: 0.8,
+      characterJumpStep: 0.04,
       breathingProgressStep: 0.026,
       animateSecondaryDetails: false,
       animateTreeSway: false,
@@ -113,19 +146,21 @@ export function getPerformanceBudget(
       compactLandscape: true,
       pauseDecorationsOnScroll: true,
       useDirectScroll: true,
+      enableParallax: true,
+      enableCharacterChase: true,
     };
   }
 
   if (profile === 'balanced') {
     return {
       profile,
-      butterflyCount: isMobile ? 3 : 4,
-      butterflyFrameMs: isMobile ? 32 : 22,
-      characterFrameMs: isMobile ? 30 : 20,
-      characterStrideStep: isMobile ? 0.24 : 0.1,
-      characterScrollingStrideStep: isMobile ? 0.34 : 0.18,
-      characterHeadTiltStep: isMobile ? 1.1 : 0.45,
-      characterJumpStep: isMobile ? 0.06 : 0.015,
+      butterflyCount: 4,
+      butterflyFrameMs: 22,
+      characterFrameMs: 20,
+      characterStrideStep: 0.1,
+      characterScrollingStrideStep: 0.18,
+      characterHeadTiltStep: 0.45,
+      characterJumpStep: 0.015,
       breathingProgressStep: 0.015,
       animateSecondaryDetails: false,
       animateTreeSway: true,
@@ -134,33 +169,37 @@ export function getPerformanceBudget(
       animateSkyClouds: true,
       animateSkyBirds: true,
       showAmbientPetals: true,
-      compactLandscape: isMobile,
+      compactLandscape: false,
       pauseDecorationsOnScroll: true,
-      useDirectScroll: isMobile,
+      useDirectScroll: false,
+      enableParallax: true,
+      enableCharacterChase: true,
     };
   }
 
-  // HIGH PERFORMANCE
+  // HIGH PERFORMANCE DESKTOP
   return {
     profile,
-    butterflyCount: isMobile ? 3 : 5,
-    butterflyFrameMs: isMobile ? 26 : 0,
-    characterFrameMs: isMobile ? 24 : 0,
-    characterStrideStep: isMobile ? 0.2 : 0.06,
-    characterScrollingStrideStep: isMobile ? 0.3 : 0.06,
-    characterHeadTiltStep: isMobile ? 0.9 : 0.25,
-    characterJumpStep: isMobile ? 0.05 : 0.002,
+    butterflyCount: 5,
+    butterflyFrameMs: 0,
+    characterFrameMs: 0,
+    characterStrideStep: 0.06,
+    characterScrollingStrideStep: 0.06,
+    characterHeadTiltStep: 0.25,
+    characterJumpStep: 0.002,
     breathingProgressStep: 0.008,
-    animateSecondaryDetails: !isMobile,
+    animateSecondaryDetails: true,
     animateTreeSway: true,
     animateMeadowWaves: true,
-    animateAmbientSunlight: !isMobile,
+    animateAmbientSunlight: true,
     animateSkyClouds: true,
     animateSkyBirds: true,
     showAmbientPetals: true,
-    compactLandscape: isMobile,
-    pauseDecorationsOnScroll: isMobile,
-    useDirectScroll: isMobile,
+    compactLandscape: false,
+    pauseDecorationsOnScroll: false,
+    useDirectScroll: false,
+    enableParallax: true,
+    enableCharacterChase: true,
   };
 }
 
