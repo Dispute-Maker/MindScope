@@ -1334,6 +1334,50 @@
   animation: meadowWaveC 9.6s ease-in-out infinite;
 }
 
+/* Adaptive Low-Performance GPU & Compositor Optimization:
+   Eliminates expensive multi-pass backdrop-filter blur readbacks over the living SVG canvas on
+   low-end devices (including older 4GB RAM integrated-graphics laptops) while preserving
+   MindScope's exact warm translucent watercolor surfaces and crisp readability. */
+.perf-low .storybook-header,
+.perf-low .storybook-header-scrolled,
+.perf-low .storybook-footer,
+.perf-low .storybook-sheet,
+.perf-low .storybook-note-card,
+.perf-low .storybook-intro-panel,
+.perf-low .backdrop-blur-xs,
+.perf-low .backdrop-blur-sm,
+.perf-low .backdrop-blur-md,
+.perf-low .backdrop-blur {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.perf-low .storybook-header {
+  background-color: rgba(247, 243, 234, 0.82);
+}
+
+.perf-low .storybook-header-scrolled {
+  background-color: rgba(247, 243, 234, 0.96);
+}
+
+.perf-low .storybook-footer {
+  background-color: rgba(247, 243, 234, 0.96);
+}
+
+.perf-low .storybook-sheet {
+  background-image: linear-gradient(180deg, rgba(252, 249, 242, 0.97) 0%, rgba(246, 239, 227, 0.95) 100%);
+  box-shadow: 2.5px 4px 0 rgba(78, 64, 52, 0.08), 0 10px 22px -16px rgba(64, 51, 40, 0.18);
+}
+
+.perf-low .storybook-note-card {
+  background-image: linear-gradient(180deg, rgba(252, 249, 242, 0.96) 0%, rgba(246, 240, 228, 0.94) 100%);
+  box-shadow: 2px 3px 0 rgba(78, 64, 52, 0.1), 0 8px 18px -12px rgba(61, 51, 44, 0.18);
+}
+
+.perf-low .storybook-intro-panel {
+  background-image: linear-gradient(165deg, rgba(252, 249, 241, 0.56) 0%, rgba(247, 242, 231, 0.44) 100%);
+}
+
 /* Mobile GPU & Compositor Optimization:
    Eliminate multi-pass backdrop-filter blur readbacks over the living canvas on narrow screens
    while preserving MindScope's exact warm translucent watercolor surfaces & crisp readability. */
@@ -1373,30 +1417,50 @@
   .storybook-intro-panel {
     background-image: linear-gradient(165deg, rgba(252, 249, 241, 0.56) 0%, rgba(247, 242, 231, 0.44) 100%);
   }
+}
 
-  /* Pause nonessential decorative SVG/CSS animations during active mobile touch scrolling
-     so native Chrome scrolling never competes with continuous meadow/sky/petal repaints.
-     Character movement remains active, and animations resume smoothly once scrolling settles. */
-  .mobile-scrolling .storybook-decorative-anim,
-  .mobile-scrolling .animate-cloud-drift,
-  .mobile-scrolling .animate-bird-glide,
-  .mobile-scrolling .animate-bird-glide-reverse,
-  .mobile-scrolling .animate-bird-wing,
-  .mobile-scrolling .animate-tree-sway,
-  .mobile-scrolling .animate-tree-sway-alt,
-  .mobile-scrolling .animate-meadow-sway,
-  .mobile-scrolling .animate-meadow-sway-slow,
-  .mobile-scrolling .animate-meadow-sway-gentle,
-  .mobile-scrolling .animate-meadow-wave-a,
-  .mobile-scrolling .animate-meadow-wave-b,
-  .mobile-scrolling .animate-meadow-wave-c,
-  .mobile-scrolling .animate-ambient-sunlight,
-  .mobile-scrolling .animate-mote-float,
-  .mobile-scrolling .animate-wing-flutter,
-  .mobile-scrolling .animate-wing-flutter-glide,
-  .mobile-scrolling .animate-gentle-float {
-    animation-play-state: paused !important;
-  }
+/* Pause nonessential decorative SVG/CSS animations during active scrolling on mobile and
+   balanced/low devices (toggled via `.is-scrolling` by the unified lifecycle coordinator).
+   Character movement remains active, and animations resume smoothly once scrolling settles. */
+.is-scrolling .storybook-decorative-anim,
+.is-scrolling .animate-cloud-drift,
+.is-scrolling .animate-bird-glide,
+.is-scrolling .animate-bird-glide-reverse,
+.is-scrolling .animate-bird-wing,
+.is-scrolling .animate-tree-sway,
+.is-scrolling .animate-tree-sway-alt,
+.is-scrolling .animate-meadow-sway,
+.is-scrolling .animate-meadow-sway-slow,
+.is-scrolling .animate-meadow-sway-gentle,
+.is-scrolling .animate-meadow-wave-a,
+.is-scrolling .animate-meadow-wave-b,
+.is-scrolling .animate-meadow-wave-c,
+.is-scrolling .animate-ambient-sunlight,
+.is-scrolling .animate-mote-float,
+.is-scrolling .animate-chimney-smoke,
+.is-scrolling .animate-wing-flutter,
+.is-scrolling .animate-wing-flutter-glide,
+.is-scrolling .animate-gentle-float,
+.mobile-scrolling .storybook-decorative-anim,
+.mobile-scrolling .animate-cloud-drift,
+.mobile-scrolling .animate-bird-glide,
+.mobile-scrolling .animate-bird-glide-reverse,
+.mobile-scrolling .animate-bird-wing,
+.mobile-scrolling .animate-tree-sway,
+.mobile-scrolling .animate-tree-sway-alt,
+.mobile-scrolling .animate-meadow-sway,
+.mobile-scrolling .animate-meadow-sway-slow,
+.mobile-scrolling .animate-meadow-sway-gentle,
+.mobile-scrolling .animate-meadow-wave-a,
+.mobile-scrolling .animate-meadow-wave-b,
+.mobile-scrolling .animate-meadow-wave-c,
+.mobile-scrolling .animate-ambient-sunlight,
+.mobile-scrolling .animate-mote-float,
+.mobile-scrolling .animate-chimney-smoke,
+.mobile-scrolling .animate-wing-flutter,
+.mobile-scrolling .animate-wing-flutter-glide,
+.mobile-scrolling .animate-gentle-float {
+  animation-play-state: paused !important;
 }
 
 /* Pause nonessential CSS animations automatically when tab is hidden or stage is obscured */

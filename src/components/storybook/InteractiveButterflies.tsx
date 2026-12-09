@@ -1,8 +1,13 @@
 import React, { useEffect, useRef } from 'react';
+import type {
+  AnimationLifecycleListener,
+  AnimationLifecycleSnapshot,
+} from '../../hooks/useMobileAnimationManager';
+import type { PerformanceProfile } from '../../hooks/useAdaptivePerformance';
 
 export interface LeadButterflyState {
-  x: number; // viewport % (0..100)
-  y: number; // viewport % (0..100)
+  x: number; // scene % (0..100)
+  y: number; // scene % (0..100)
   vx: number;
   cursorActive: boolean;
 }
@@ -143,7 +148,13 @@ const BUTTERFLY_BLUEPRINTS: ButterflyBlueprint[] = [
   },
 ];
 
-const MOBILE_BUTTERFLY_BLUEPRINTS: ButterflyBlueprint[] = BUTTERFLY_BLUEPRINTS.slice(0, 3);
+// Stable pre-sliced blueprint arrays so activeBlueprints never churns references on re-renders
+const BLUEPRINTS_BY_COUNT: Record<number, ButterflyBlueprint[]> = {
+  2: BUTTERFLY_BLUEPRINTS.slice(0, 2),
+  3: BUTTERFLY_BLUEPRINTS.slice(0, 3),
+  4: BUTTERFLY_BLUEPRINTS.slice(0, 4),
+  5: BUTTERFLY_BLUEPRINTS,
+};
 
 interface ButterflyBody {
   id: number;
@@ -165,25 +176,36 @@ interface InteractiveButterfliesProps {
   scrollProgressRef: React.MutableRefObject<number>;
   leadButterflyRef: React.MutableRefObject<LeadButterflyState>;
   introReady: boolean;
-  /** True while slow breathing is active/paused so butterflies drift away gently for calm focus */
+  /** True while slow breathing is active/paused so butterflies drift gently to calm corners */
   retreatForBreathing: boolean;
   reducedMotion: boolean;
-  /** Narrow mobile viewport renders 3 curated butterflies instead of 5 for crisp performance */
   isMobile?: boolean;
-  /** Suspends rAF physics & wing flutter when covered by a mobile overlay or off-hero */
-  isSuspended?: boolean;
-  /** Ref tracking active mobile touch scrolling so butterfly physics pause smoothly mid-scroll */
-  isMobileScrollingRef?: React.MutableRefObject<boolean>;
-  /** Subscribe to mobile scroll start/stop transitions to suspend & resume without resetting state */
-  subscribeMobileScrolling?: (listener: (isScrolling: boolean) => void) => () => void;
+  /** True when the Hero scene is currently intersecting the viewport */
+  isHeroVisible: boolean;
+  /** True when a mobile overlay fully obscures the Hero */
+  isOverlayActive?: boolean;
+  /** Adaptive performance profile and frame pacing budget */
+  performanceProfile?: PerformanceProfile;
+  butterflyCount?: number;
+  minFrameMs?: number;
+  /** Authoritative animation lifecycle ref & subscriber */
+  lifecycleRef: React.MutableRefObject<AnimationLifecycleSnapshot>;
+  subscribeLifecycle: (listener: AnimationLifecycleListener) => () => void;
 }
 
 /**
- * Interactive hand-painted butterflies powered by a smooth, zero-React-thrashing physics loop.
- * - Curved organic flight paths with velocity-hysteresis direction changes (zero flicker)
- * - Occasional gentle mid-air hover pauses before gliding gracefully onward
- * - Subtle foreground vs distant depth separation (scale, opacity, sunlit highlights, wing cadence)
- * - Visibility-aware, viewport-aware & mobile-scroll-aware rAF loop that pauses cleanly and resumes in place
+ * Hero-contained hand-painted interactive butterflies.
+ *
+ * Architectural guarantees:
+ * - Mounted exclusively inside `#scene-opening` (`absolute inset-0 z-0 overflow-hidden`)
+ *   so butterflies physically scroll with the Hero meadow and can NEVER overlap the
+ *   Assessment questions, answer options, or footer.
+ * - Uses container-relative pixel transforms derived from ResizeObserver dimensions
+ *   (exact scene coordinate space with zero layout reflows during pointer or flight updates).
+ * - Completely hidden (`opacity: 0; visibility: hidden`) and rAF-stopped whenever the Hero
+ *   scene is out of view, eliminating frozen ghost butterflies.
+ * - Preserves simulated body positions across pause/resume transitions (scroll settle, chat
+ *   modal, tab switch) and resumes smoothly with clamped `dt`.
  */
 export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = React.memo(
   ({
@@ -193,48 +215,91 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
     retreatForBreathing,
     reducedMotion,
     isMobile = false,
-    isSuspended = false,
-    isMobileScrollingRef,
-    subscribeMobileScrolling,
+    isHeroVisible,
+    isOverlayActive = false,
+    performanceProfile = 'high',
+    butterflyCount = 5,
+    minFrameMs = 0,
+    lifecycleRef,
+    subscribeLifecycle,
   }) => {
-    const activeBlueprints = isMobile ? MOBILE_BUTTERFLY_BLUEPRINTS : BUTTERFLY_BLUEPRINTS;
+    const clampedCount = Math.max(2, Math.min(5, butterflyCount));
+    const activeBlueprints = BLUEPRINTS_BY_COUNT[clampedCount] ?? BUTTERFLY_BLUEPRINTS;
+
+    const containerRef = useRef<HTMLDivElement | null>(null);
     const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
     const retreatRef = useRef(retreatForBreathing);
-    // Persist simulated body state across pause/resume cycles so butterflies resume naturally in place
+    const minFrameMsRef = useRef(minFrameMs);
+    minFrameMsRef.current = minFrameMs;
+
+    // Persist simulated body state across pause/resume & count changes so flight resumes in place
     const bodiesByIdRef = useRef<Map<number, ButterflyBody>>(new Map());
+
+    const applyStaticPositions = (
+      blueprints: ButterflyBlueprint[],
+      width: number,
+      height: number,
+      retreat: boolean
+    ) => {
+      const safeW = Math.max(1, width);
+      const safeH = Math.max(1, height);
+      for (let idx = 0; idx < blueprints.length; idx++) {
+        const b = blueprints[idx];
+        const el = nodeRefs.current[idx];
+        if (!el) continue;
+        const x = retreat ? b.retreatX : b.startX;
+        const y = retreat ? b.retreatY : b.startY;
+        const px = (x / 100) * safeW;
+        const py = (y / 100) * safeH;
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) rotate(-8deg) scale(${b.scale})`;
+      }
+    };
 
     useEffect(() => {
       retreatRef.current = retreatForBreathing;
-      if (reducedMotion) {
-        activeBlueprints.forEach((b, idx) => {
-          const el = nodeRefs.current[idx];
-          if (!el) return;
-          const x = retreatForBreathing ? b.retreatX : b.startX;
-          const y = retreatForBreathing ? b.retreatY : b.startY;
-          el.style.transform = `translate3d(${x}vw, ${y}vh, 0) translate(-50%, -50%) rotate(-8deg) scale(${b.scale})`;
-        });
+      if (reducedMotion && containerRef.current) {
+        applyStaticPositions(
+          activeBlueprints,
+          containerRef.current.clientWidth || window.innerWidth,
+          containerRef.current.clientHeight || window.innerHeight,
+          retreatForBreathing
+        );
       }
     }, [retreatForBreathing, reducedMotion, activeBlueprints]);
 
     useEffect(() => {
+      const containerEl = containerRef.current;
+      if (!containerEl) return;
+
+      let cachedW = Math.max(1, containerEl.clientWidth || window.innerWidth);
+      let cachedH = Math.max(1, containerEl.clientHeight || window.innerHeight);
+      let cachedOffsetTop = 0;
+
+      const measureContainer = () => {
+        cachedW = Math.max(1, containerEl.clientWidth || window.innerWidth);
+        cachedH = Math.max(1, containerEl.clientHeight || window.innerHeight);
+        // Compute document-relative top once on layout/resize (zero per-pointermove reflows)
+        const rect = containerEl.getBoundingClientRect();
+        cachedOffsetTop = rect.top + window.scrollY;
+      };
+      measureContainer();
+
       if (reducedMotion) {
-        activeBlueprints.forEach((b, idx) => {
-          const el = nodeRefs.current[idx];
-          if (!el) return;
-          const x = retreatRef.current ? b.retreatX : b.startX;
-          const y = retreatRef.current ? b.retreatY : b.startY;
-          el.style.transform = `translate3d(${x}vw, ${y}vh, 0) translate(-50%, -50%) rotate(-8deg) scale(${b.scale})`;
-        });
+        applyStaticPositions(activeBlueprints, cachedW, cachedH, retreatRef.current);
         const leadState = leadButterflyRef.current;
         leadState.x = 62;
         leadState.y = 45;
         leadState.vx = 0;
         leadState.cursorActive = false;
-        return;
-      }
 
-      if (isSuspended) {
-        return;
+        const onReducedResize = () => {
+          measureContainer();
+          applyStaticPositions(activeBlueprints, cachedW, cachedH, retreatRef.current);
+        };
+        window.addEventListener('resize', onReducedResize, { passive: true });
+        return () => {
+          window.removeEventListener('resize', onReducedResize);
+        };
       }
 
       const pointer = {
@@ -244,41 +309,31 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         hasMoved: false,
       };
 
-      let cachedVw = Math.max(1, window.innerWidth);
-      let cachedVh = Math.max(1, window.innerHeight);
-
-      const onResize = () => {
-        cachedVw = Math.max(1, window.innerWidth);
-        cachedVh = Math.max(1, window.innerHeight);
-      };
-
       const updatePointerFromClient = (clientX: number, clientY: number) => {
-        pointer.x = Math.max(0, Math.min(100, (clientX / cachedVw) * 100));
-        pointer.y = Math.max(0, Math.min(100, (clientY / cachedVh) * 100));
+        const localY = clientY + window.scrollY - cachedOffsetTop;
+        // Ignore pointer events outside the Hero vertical bounds
+        if (localY < 0 || localY > cachedH) return;
+        pointer.x = Math.max(4, Math.min(96, (clientX / cachedW) * 100));
+        pointer.y = Math.max(10, Math.min(84, (localY / cachedH) * 100));
         pointer.lastActiveAt = performance.now();
         pointer.hasMoved = true;
       };
 
       const onPointerMove = (e: PointerEvent) => {
-        if (e.pointerType !== 'touch') {
+        if (e.pointerType !== 'touch' && lifecycleRef.current.isHeroVisible) {
           updatePointerFromClient(e.clientX, e.clientY);
         }
       };
 
-      // React to intentional taps without hijacking continuous mobile scroll frames
+      // React to intentional Hero taps without interfering with scrolling
       const onTouchTap = (e: TouchEvent) => {
-        if (scrollProgressRef.current > 0.2) return;
-        if (isMobile && isMobileScrollingRef?.current) return;
+        const life = lifecycleRef.current;
+        if (!life.isHeroVisible || life.isScrolling || life.isChatOverlayActive) return;
+        if (scrollProgressRef.current > 0.35) return;
         const touch = e.touches[0];
         if (!touch) return;
         updatePointerFromClient(touch.clientX, touch.clientY);
       };
-
-      window.addEventListener('resize', onResize, { passive: true });
-      if (!isMobile) {
-        window.addEventListener('pointermove', onPointerMove, { passive: true });
-      }
-      window.addEventListener('touchstart', onTouchTap, { passive: true });
 
       const bodies: ButterflyBody[] = activeBlueprints.map((b) => {
         const existing = bodiesByIdRef.current.get(b.id);
@@ -305,19 +360,66 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         return created;
       });
 
+      const writeBodyTransform = (bp: ButterflyBlueprint, body: ButterflyBody, el: HTMLDivElement, depthBobScale: number) => {
+        const px = (body.x / 100) * cachedW;
+        const py = (body.y / 100) * cachedH;
+        const nextTransform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${body.smoothTilt.toFixed(1)}deg) scale(${(depthBobScale * body.facing).toFixed(3)}, ${depthBobScale.toFixed(3)})`;
+        if (nextTransform !== body.lastTransform) {
+          body.lastTransform = nextTransform;
+          el.style.transform = nextTransform;
+        }
+      };
+
+      // Paint initial pixel-space transforms immediately so there is never a (0, 0) flash
+      for (let idx = 0; idx < activeBlueprints.length; idx++) {
+        const el = nodeRefs.current[idx];
+        if (el) {
+          writeBodyTransform(activeBlueprints[idx], bodies[idx], el, activeBlueprints[idx].scale);
+        }
+      }
+
+      const handleContainerResize = () => {
+        measureContainer();
+        for (let idx = 0; idx < activeBlueprints.length; idx++) {
+          bodies[idx].lastTransform = '';
+          const el = nodeRefs.current[idx];
+          if (el) {
+            writeBodyTransform(activeBlueprints[idx], bodies[idx], el, activeBlueprints[idx].scale);
+          }
+        }
+      };
+
+      let resizeObserver: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(handleContainerResize);
+        resizeObserver.observe(containerEl);
+      }
+
+      window.addEventListener('resize', handleContainerResize, { passive: true });
+      if (!isMobile) {
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+      }
+      window.addEventListener('touchstart', onTouchTap, { passive: true });
+
       let rafId = 0;
       let lastTime = performance.now();
       let lastRenderTime = 0;
-      // On mobile viewports, pace butterfly physics smoothly (~33fps) to leave generous touch/scroll headroom
-      const minFrameMs = isMobile ? 30 : 0;
+
+      const stopLoop = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
 
       const step = (now: number) => {
-        if (document.hidden || (isMobile && isMobileScrollingRef?.current)) {
+        if (!lifecycleRef.current.canRunButterflies) {
           rafId = 0;
           return;
         }
 
-        if (minFrameMs > 0 && now - lastRenderTime < minFrameMs) {
+        const frameBudgetMs = minFrameMsRef.current;
+        if (frameBudgetMs > 0 && now - lastRenderTime < frameBudgetMs) {
           rafId = requestAnimationFrame(step);
           return;
         }
@@ -328,14 +430,14 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         const t = now * 0.001;
         const p = scrollProgressRef.current;
         const isRetreating = retreatRef.current;
-        const inQuestionnaire = p > 0.35;
+        const inUpperRetreat = p > 0.45;
 
-        // Active pointer guidance anywhere across the entire Hero (0% left -> 100% right)
+        // Active pointer guidance anywhere across the Hero meadow
         const pointerFresh =
           pointer.hasMoved &&
           now - pointer.lastActiveAt < 7500 &&
           !isRetreating &&
-          !inQuestionnaire;
+          !inUpperRetreat;
 
         // Playful figure-eight meadow flight across the hero when pointer is idle
         const autoHeroLeadX = 62 + Math.sin(t * 0.4) * 20 + Math.cos(t * 0.82) * 5;
@@ -348,7 +450,7 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           if (!el) continue;
 
           // Organic occasional mid-air hover pauses (disabled while actively following cursor or retreating)
-          if (pointerFresh || isRetreating || inQuestionnaire) {
+          if (pointerFresh || isRetreating || inUpperRetreat) {
             body.isHovering = false;
           } else {
             body.hoverTimer -= dt;
@@ -377,22 +479,20 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           let targetX: number;
           let targetY: number;
 
-          if (isRetreating || inQuestionnaire) {
+          if (isRetreating || inUpperRetreat) {
             targetX = bp.retreatX + wanderX * 0.65;
             targetY = bp.retreatY + wanderY * 0.55;
           } else if (body.isHovering) {
-            // Dreamy mid-air hover with gentle buoyant figure-8 micro-drift
             targetX = body.hoverAnchorX + Math.sin(t * 1.9 + bp.phase) * 1.3;
             targetY = body.hoverAnchorY + Math.cos(t * 2.3 + bp.phase) * 1.4;
           } else if (bp.role === 'independent') {
             targetX = bp.startX + wanderX - p * 6;
             targetY = bp.startY + wanderY;
           } else if (pointerFresh) {
-            const clampedCursorX = Math.max(2, Math.min(98, pointer.x));
-            const clampedCursorY = Math.max(8, Math.min(84, pointer.y));
-
+            const clampedCursorX = Math.max(4, Math.min(96, pointer.x));
+            const clampedCursorY = Math.max(10, Math.min(84, pointer.y));
             const edgeOffsetScaleX =
-              clampedCursorX < 10 ? 0.35 : clampedCursorX > 90 ? 0.35 : 1;
+              clampedCursorX < 10 || clampedCursorX > 90 ? 0.35 : 1;
             targetX = clampedCursorX + bp.followOffsetX * edgeOffsetScaleX + wanderX * 0.62;
             targetY = clampedCursorY + bp.followOffsetY + wanderY * 0.62;
           } else {
@@ -400,8 +500,9 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
             targetY = autoHeroLeadY + bp.followOffsetY * 1.08 + wanderY * 0.72;
           }
 
-          targetX = Math.max(2, Math.min(98, targetX));
-          targetY = Math.max(6, Math.min(86, targetY));
+          // Keep butterflies comfortably within Hero scene visual boundaries
+          targetX = Math.max(4, Math.min(96, targetX));
+          targetY = Math.max(10, Math.min(84, targetY));
 
           const dx = targetX - body.x;
           const dy = targetY - body.y;
@@ -444,10 +545,10 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
             body.vy *= invScale;
           }
 
-          body.x += body.vx * dt;
-          body.y += body.vy * dt;
+          body.x = Math.max(2, Math.min(98, body.x + body.vx * dt));
+          body.y = Math.max(8, Math.min(88, body.y + body.vy * dt));
 
-          // Velocity-hysteresis facing prevents any rapid left/right flickering
+          // Velocity-hysteresis facing prevents rapid left/right flickering
           if (body.vx < -3.8) {
             body.facing = -1;
           } else if (body.vx > 3.8) {
@@ -460,15 +561,10 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
           );
           body.smoothTilt += (rawTilt - body.smoothTilt) * Math.min(1, dt * 8.5);
 
-          // Subtle depth breathing scale modulation as butterflies bank smoothly through space
           const depthBobScale =
             bp.scale * (1 + Math.sin(t * 1.4 + bp.phase) * (bp.depth === 'foreground' ? 0.035 : 0.02));
 
-          const nextTransform = `translate3d(${body.x.toFixed(2)}vw, ${body.y.toFixed(2)}vh, 0) translate(-50%, -50%) rotate(${body.smoothTilt.toFixed(1)}deg) scale(${(depthBobScale * body.facing).toFixed(3)}, ${depthBobScale.toFixed(3)})`;
-          if (nextTransform !== body.lastTransform) {
-            body.lastTransform = nextTransform;
-            el.style.transform = nextTransform;
-          }
+          writeBodyTransform(bp, body, el, depthBobScale);
 
           if (bp.role === 'lead') {
             const leadState = leadButterflyRef.current;
@@ -482,47 +578,28 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
         rafId = requestAnimationFrame(step);
       };
 
-      const stopLoop = () => {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-      };
-
       const startLoop = () => {
-        if (rafId || document.hidden || (isMobile && isMobileScrollingRef?.current)) return;
+        if (rafId || !lifecycleRef.current.canRunButterflies) return;
         lastTime = performance.now();
         lastRenderTime = 0;
         rafId = requestAnimationFrame(step);
       };
 
-      const handleVisibility = () => {
-        if (document.hidden) {
-          stopLoop();
-        } else {
+      const unsubscribeLifecycle = subscribeLifecycle((snapshot) => {
+        if (snapshot.canRunButterflies) {
           startLoop();
+        } else {
+          stopLoop();
         }
-      };
+      });
 
-      const unsubscribeScrollActivity =
-        isMobile && subscribeMobileScrolling
-          ? subscribeMobileScrolling((scrolling) => {
-              if (scrolling) {
-                stopLoop();
-              } else {
-                startLoop();
-              }
-            })
-          : undefined;
-
-      document.addEventListener('visibilitychange', handleVisibility);
       startLoop();
 
       return () => {
-        unsubscribeScrollActivity?.();
-        document.removeEventListener('visibilitychange', handleVisibility);
+        unsubscribeLifecycle();
         stopLoop();
-        window.removeEventListener('resize', onResize);
+        resizeObserver?.disconnect();
+        window.removeEventListener('resize', handleContainerResize);
         if (!isMobile) {
           window.removeEventListener('pointermove', onPointerMove);
         }
@@ -534,18 +611,23 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
       leadButterflyRef,
       activeBlueprints,
       isMobile,
-      isSuspended,
-      isMobileScrollingRef,
-      subscribeMobileScrolling,
+      lifecycleRef,
+      subscribeLifecycle,
     ]);
+
+    const isVisuallyHidden = !introReady || !isHeroVisible;
+    const isPausedContainer = !isHeroVisible || isOverlayActive;
+    const promoteLayer = performanceProfile === 'high';
 
     return (
       <div
-        className={`pointer-events-none fixed inset-0 z-[35] overflow-hidden transition-opacity duration-700 ${
-          isSuspended ? 'animations-paused' : ''
+        ref={containerRef}
+        className={`pointer-events-none absolute inset-0 z-0 overflow-hidden transition-opacity duration-500 ${
+          isPausedContainer ? 'animations-paused' : ''
         }`}
         style={{
-          opacity: introReady ? (isSuspended ? 0.28 : retreatForBreathing ? 0.62 : 0.98) : 0,
+          opacity: isVisuallyHidden ? 0 : retreatForBreathing ? 0.62 : 0.98,
+          visibility: isHeroVisible ? 'visible' : 'hidden',
         }}
         aria-hidden="true"
       >
@@ -555,10 +637,9 @@ export const InteractiveButterflies: React.FC<InteractiveButterfliesProps> = Rea
             ref={(el) => {
               nodeRefs.current[idx] = el;
             }}
-            className="absolute left-0 top-0 will-change-transform"
+            className={`absolute left-0 top-0 ${promoteLayer ? 'will-change-transform' : ''}`}
             style={{
               opacity: b.opacity,
-              transform: `translate3d(${b.startX}vw, ${b.startY}vh, 0) translate(-50%, -50%) scale(${b.scale})`,
             }}
           >
             <svg width="42" height="34" viewBox="0 0 42 34" className="overflow-visible">

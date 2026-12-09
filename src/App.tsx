@@ -22,7 +22,8 @@ import {
 import { SketchDivider, SketchFrame } from './components/ui/ScribbleChrome';
 import { useSlowBreathing } from './hooks/useSlowBreathing';
 import { useCompanionChat } from './hooks/useCompanionChat';
-import { useMobileAnimationManager } from './hooks/useMobileAnimationManager';
+import { useAnimationLifecycle } from './hooks/useMobileAnimationManager';
+import { useAdaptivePerformance } from './hooks/useAdaptivePerformance';
 
 const WellnessAssessment = React.lazy(() =>
   import('./components/assessment/WellnessAssessment').then((m) => ({
@@ -67,19 +68,34 @@ export default function App() {
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heroSectionRef = useRef<HTMLElement | null>(null);
+  const assessmentSectionRef = useRef<HTMLElement | null>(null);
   const endAreaRef = useRef<HTMLDivElement | null>(null);
 
-  // Zero-re-render mobile scroll activity manager (pauses decorative animations while touch-scrolling)
-  const { isMobileScrollingRef, subscribeMobileScrolling } = useMobileAnimationManager({
+  // Adaptive performance profile (hardware feature-detection + bounded frame-time sampling)
+  const { profile: performanceProfile, budget: performanceBudget } = useAdaptivePerformance(
     isMobile,
-    reducedMotion,
-    rootRef,
-  });
+    reducedMotion
+  );
 
   // Single authoritative slow-breathing state at root — continues smoothly across scrolling
-  const slowBreathing = useSlowBreathing();
+  const slowBreathing = useSlowBreathing(performanceBudget.breathingProgressStep);
   // Single authoritative MindScope Companion chat instance shared by both girl & navbar
   const companionChat = useCompanionChat();
+
+  const isBreathingOpen = slowBreathing.status !== 'idle';
+
+  // Single authoritative animation lifecycle coordinator (scroll, visibility, overlays, adaptive profile)
+  const { lifecycleRef, subscribeLifecycle } = useAnimationLifecycle({
+    isMobile,
+    reducedMotion,
+    isPageHidden: pageHidden,
+    isHeroVisible,
+    isChatOpen: companionChat.isOpen,
+    isBreathingActive: isBreathingOpen,
+    performanceProfile,
+    pauseDecorationsOnScroll: performanceBudget.pauseDecorationsOnScroll,
+    rootRef,
+  });
 
   const targetScrollRef = useRef(0);
   const currentScrollRef = useRef(0);
@@ -149,20 +165,28 @@ export default function App() {
     };
   }, [reducedMotion]);
 
-  // Demand-driven scroll progress with ZERO 60Hz React re-renders:
-  // - Caches document maxScroll via ResizeObserver/resize to avoid layout reads during scroll events
-  // - On mobile (or reduced motion), applies native scroll directly in a single rAF-coalesced frame
-  //   (no artificial lag or trailing post-scroll repaint frames competing with touch momentum)
-  // - On desktop, preserves the smooth exponential scroll interpolation
+  // Section-relative demand-driven scroll progress with ZERO 60Hz React re-renders:
+  // - Measures transition distance from #scene-assessment's offsetTop (Hero -> Assessment span),
+  //   decoupling storybook progress from Assessment height changes (lazy-load, step switches, report).
+  // - Updates cached transition distance only on viewport resize or Hero ResizeObserver (never on body height).
+  // - Uses direct single-rAF native scroll on mobile / low profile / reduced motion, and preserves
+  //   smooth exponential interpolation on high/balanced desktop.
+  const useDirectScroll = performanceBudget.useDirectScroll || reducedMotion;
   useEffect(() => {
     let rafId = 0;
     let lastHeaderScrolled: boolean | null = null;
     let lastCueVisible: boolean | null = null;
     let lastZone: ScrollThoughtZone | null = null;
-    let cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    let cachedTransitionDistance = Math.max(1, window.innerHeight);
 
-    const refreshMaxScroll = () => {
-      cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const refreshTransitionDistance = () => {
+      const assessmentTop = assessmentSectionRef.current?.offsetTop ?? 0;
+      const heroHeight = heroSectionRef.current?.offsetHeight ?? 0;
+      const rawTransition =
+        assessmentTop > 0 ? assessmentTop : heroHeight > 0 ? heroHeight : window.innerHeight;
+      const maxDocScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      cachedTransitionDistance =
+        maxDocScroll > 0 ? Math.max(1, Math.min(rawTransition, maxDocScroll)) : Math.max(1, rawTransition);
     };
 
     const syncCoarseScrollState = (p: number) => {
@@ -187,7 +211,7 @@ export default function App() {
 
     const tick = () => {
       const diff = targetScrollRef.current - currentScrollRef.current;
-      if (isMobile || reducedMotion || Math.abs(diff) <= 0.0005) {
+      if (useDirectScroll || Math.abs(diff) <= 0.0005) {
         currentScrollRef.current = targetScrollRef.current;
         scrollSubscriberRef.current?.(currentScrollRef.current);
         syncCoarseScrollState(currentScrollRef.current);
@@ -208,42 +232,39 @@ export default function App() {
     };
 
     const computeTarget = () => {
-      if (cachedMaxScroll <= 0) {
-        refreshMaxScroll();
-      }
-      targetScrollRef.current =
-        cachedMaxScroll <= 0 ? 0 : Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll));
+      targetScrollRef.current = Math.max(
+        0,
+        Math.min(1, window.scrollY / cachedTransitionDistance)
+      );
       scheduleTick();
     };
 
     const handleResize = () => {
-      refreshMaxScroll();
+      refreshTransitionDistance();
       computeTarget();
     };
 
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        refreshMaxScroll();
+    let heroResizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && heroSectionRef.current) {
+      heroResizeObserver = new ResizeObserver(() => {
+        refreshTransitionDistance();
         computeTarget();
       });
-      resizeObserver.observe(document.documentElement);
-      if (document.body) {
-        resizeObserver.observe(document.body);
-      }
+      heroResizeObserver.observe(heroSectionRef.current);
     }
 
+    refreshTransitionDistance();
     computeTarget();
     window.addEventListener('scroll', computeTarget, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
-      resizeObserver?.disconnect();
+      heroResizeObserver?.disconnect();
       window.removeEventListener('scroll', computeTarget);
       window.removeEventListener('resize', handleResize);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [reducedMotion, isMobile]);
+  }, [useDirectScroll]);
 
   const scrollToSection = useCallback(
     (id: string) => {
@@ -318,16 +339,12 @@ export default function App() {
     openCompanionChat();
   }, [openCompanionChat]);
 
-  const isBreathingOpen = slowBreathing.status !== 'idle';
   const isMiniControllerEligible =
     slowBreathing.status === 'active' || slowBreathing.status === 'paused';
   const showEndMiniControls = isMiniControllerEligible && isEndAreaVisible && !isHeroVisible;
 
-  // Pause background stage physics & CSS animations on mobile when covered by the chat modal;
-  // suspend butterflies on mobile whenever the Hero leaves viewport so assessment scrolling stays crisp.
+  // Pause background stage physics & CSS animations on mobile when covered by the full-screen chat modal
   const isBackgroundSuspended = isMobile && companionChat.isOpen;
-  const isButterfliesSuspended =
-    isBackgroundSuspended || (isMobile ? !isHeroVisible : !isHeroVisible && scrollZone === 'bottom');
 
   const slowBreathingSnapshot = useMemo(
     () => ({
@@ -369,21 +386,9 @@ export default function App() {
         isMobile={isMobile}
         isBackgroundSuspended={isBackgroundSuspended}
         reducedMotion={reducedMotion}
-        isMobileScrollingRef={isMobileScrollingRef}
-        subscribeMobileScrolling={subscribeMobileScrolling}
-      />
-
-      {/* Interactive butterflies: 3 curated on mobile, 5 on desktop, suspended off-hero */}
-      <InteractiveButterflies
-        scrollProgressRef={currentScrollRef}
-        leadButterflyRef={leadButterflyRef}
-        introReady={introPhase >= 1}
-        retreatForBreathing={isBreathingOpen}
-        reducedMotion={reducedMotion}
-        isMobile={isMobile}
-        isSuspended={isButterfliesSuspended}
-        isMobileScrollingRef={isMobileScrollingRef}
-        subscribeMobileScrolling={subscribeMobileScrolling}
+        performanceBudget={performanceBudget}
+        lifecycleRef={lifecycleRef}
+        subscribeLifecycle={subscribeLifecycle}
       />
 
       {/* Charming 3-zone hand-drawn storybook navigation bar */}
@@ -488,7 +493,24 @@ export default function App() {
           }}
           className="relative flex min-h-[100svh] flex-col justify-start px-3 pt-[3.6rem] pb-14 sm:px-8 sm:pt-24 sm:pb-24 lg:px-14 lg:pt-[11vh]"
         >
-          <div className="mx-auto w-full max-w-6xl">
+          {/* Hero-scoped interactive butterflies: clipped to #scene-opening so they never overlap Assessment */}
+          <InteractiveButterflies
+            scrollProgressRef={currentScrollRef}
+            leadButterflyRef={leadButterflyRef}
+            introReady={introPhase >= 1}
+            retreatForBreathing={isBreathingOpen}
+            reducedMotion={reducedMotion}
+            isMobile={isMobile}
+            isHeroVisible={isHeroVisible}
+            isOverlayActive={isBackgroundSuspended}
+            performanceProfile={performanceProfile}
+            butterflyCount={performanceBudget.butterflyCount}
+            minFrameMs={performanceBudget.butterflyFrameMs}
+            lifecycleRef={lifecycleRef}
+            subscribeLifecycle={subscribeLifecycle}
+          />
+
+          <div className="relative z-10 mx-auto w-full max-w-6xl">
             <div
               className="pointer-events-auto relative w-full min-w-0 max-w-[295px] transition-all duration-700 sm:max-w-[435px] lg:max-w-[465px]"
               style={{
@@ -543,7 +565,7 @@ export default function App() {
           </div>
 
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4 transition-opacity duration-700 sm:bottom-7"
+            className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4 transition-opacity duration-700 sm:bottom-7"
             style={{ opacity: showScrollCue ? 0.88 : 0 }}
           >
             <div
@@ -563,6 +585,7 @@ export default function App() {
             SECTION 02 & 03 — QUESTIONNAIRE & PERSONALIZED REPORT
             ================================================================ */}
         <section
+          ref={assessmentSectionRef}
           id="scene-assessment"
           aria-label="Personalized mental wellness assessment"
           className="relative flex min-h-screen flex-col justify-center px-3 pt-14 pb-6 sm:px-10 sm:pt-24 sm:pb-12 lg:px-16"

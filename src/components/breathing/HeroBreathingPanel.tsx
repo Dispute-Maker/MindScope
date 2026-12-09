@@ -208,9 +208,9 @@ export const HeroBreathingPanel: React.FC<HeroBreathingPanelProps> = React.memo(
               <div className="mt-2 sm:mt-3" aria-hidden="true">
                 <div className="storybook-progress-track h-2 w-full overflow-hidden sm:h-2.5">
                   <div
-                    className="h-full transition-[background-color] duration-500"
+                    className="h-full w-full origin-left transition-[background-color] duration-500"
                     style={{
-                      width: `${cyclePct.toFixed(1)}%`,
+                      transform: `scaleX(${(cyclePct / 100).toFixed(4)})`,
                       backgroundColor: phaseInfo.color,
                       opacity: 0.85,
                       borderRadius: '0 6px 4px 0',

@@ -99,7 +99,7 @@ export interface SlowBreathingState {
  * - MUTE: smoothly fades audio out; never triggers closing dialogue; remains silent
  * - RESTART: resets completion/audio state and cleanly replays the opening sequence
  */
-export function useSlowBreathing(): SlowBreathingState {
+export function useSlowBreathing(progressStep = 0.008): SlowBreathingState {
   const [status, setStatus] = useState<SlowBreathStatus>('idle');
   const [phase, setPhase] = useState<SlowBreathPhase>('inhale');
   const [closingStage, setClosingStage] = useState<ClosingStage>('none');
@@ -122,6 +122,8 @@ export function useSlowBreathing(): SlowBreathingState {
   const lastSpokenKeyRef = useRef('');
   const lastCommittedPhaseProgressRef = useRef(0);
   const lastCommittedCycleProgressRef = useRef(0);
+  const progressStepRef = useRef(progressStep);
+  progressStepRef.current = progressStep;
 
   // Mirror audio settings in refs for async timers/callbacks without stale closures
   const isMutedRef = useRef(false);
@@ -491,12 +493,14 @@ export function useSlowBreathing(): SlowBreathingState {
 
         setSecondsLeft((prev) => (prev !== remaining ? remaining : prev));
 
-        // Quantize progress updates lightly (~30fps visual smoothness with reduced React work)
-        if (Math.abs(p - lastCommittedPhaseProgressRef.current) >= 0.008) {
+        // Pace progress React commits based on the active adaptive performance budget
+        const phaseStep = progressStepRef.current;
+        const cycleStep = Math.max(0.005, phaseStep * 0.65);
+        if (Math.abs(p - lastCommittedPhaseProgressRef.current) >= phaseStep) {
           lastCommittedPhaseProgressRef.current = p;
           setPhaseProgress(p);
         }
-        if (Math.abs(cp - lastCommittedCycleProgressRef.current) >= 0.005) {
+        if (Math.abs(cp - lastCommittedCycleProgressRef.current) >= cycleStep) {
           lastCommittedCycleProgressRef.current = cp;
           setCycleProgress(cp);
         }
