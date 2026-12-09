@@ -286,12 +286,8 @@ export default function App() {
     slowBreathing.status === 'active' || slowBreathing.status === 'paused';
   const showEndMiniControls = isMiniControllerEligible && isEndAreaVisible && !isHeroVisible;
 
-  // Pause background stage physics & CSS animations on mobile when fully covered by chat
-  // or while scrolling/typing deep in the questionnaire with idle breathing
-  const isBackgroundSuspended =
-    isMobile &&
-    (companionChat.isOpen ||
-      (!isHeroVisible && slowBreathing.status === 'idle' && scrollZone === 'bottom'));
+  // Pause background stage physics & CSS animations on mobile only when fully covered by the chat modal
+  const isBackgroundSuspended = isMobile && companionChat.isOpen;
   const isButterfliesSuspended =
     isBackgroundSuspended || (!isHeroVisible && scrollZone === 'bottom');
 
@@ -340,7 +336,7 @@ export default function App() {
         }`}
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-8 sm:py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-2.5 py-1.5 sm:gap-3 sm:px-8 sm:py-3">
           {/* Left Zone: Single MindScope home button */}
           <div className="flex shrink-0 items-center justify-start">
             <a
@@ -350,13 +346,13 @@ export default function App() {
                 e.preventDefault();
                 scrollToSection('scene-opening');
               }}
-              className="btn-storybook btn-storybook-brand btn-shape-a font-editorial group min-h-[42px] shrink-0 gap-1.5 px-2.5 py-1.5 text-[15px] font-normal tracking-tight sm:px-4 sm:py-2 sm:text-[19px]"
+              className="btn-storybook btn-storybook-brand btn-shape-a font-editorial group min-h-[32px] shrink-0 gap-1 px-2 py-1 text-[13.5px] font-normal tracking-tight sm:min-h-[42px] sm:gap-1.5 sm:px-4 sm:py-2 sm:text-[19px]"
             >
               <span>MindScope</span>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 18 16"
-                className="h-3.5 w-3.5 text-[#5e6f49] opacity-85 transition-transform duration-300 group-hover:rotate-12"
+                className="h-3 w-3 text-[#5e6f49] opacity-85 transition-transform duration-300 group-hover:rotate-12 sm:h-3.5 sm:w-3.5"
                 fill="none"
               >
                 <path
@@ -387,14 +383,14 @@ export default function App() {
               onClick={handleOpenCompanionChat}
               aria-haspopup="dialog"
               aria-expanded={companionChat.isOpen}
-              className={`btn-storybook btn-shape-a min-h-[42px] shrink-0 gap-1.5 px-2.5 py-1.5 text-xs font-medium sm:px-4 sm:py-2 sm:text-sm ${
+              className={`btn-storybook btn-shape-a min-h-[32px] shrink-0 gap-1 px-2 py-1 text-[11px] font-medium sm:min-h-[42px] sm:gap-1.5 sm:px-4 sm:py-2 sm:text-sm ${
                 companionChat.isOpen
                   ? 'btn-storybook-nav-sage-active'
                   : 'btn-storybook-nav-cream'
               }`}
             >
               <MessageCircle
-                className="h-3.5 w-3.5 opacity-85"
+                className="h-3 w-3 opacity-85 sm:h-3.5 sm:w-3.5"
                 aria-hidden="true"
               />
               <span>Chat</span>
@@ -403,9 +399,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => scrollToSection('scene-assessment')}
-              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[42px] shrink-0 gap-1.5 px-2.5 py-1.5 text-xs font-medium sm:px-5 sm:py-2 sm:text-sm"
+              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[32px] shrink-0 gap-1 px-2.5 py-1 text-[11px] font-medium sm:min-h-[42px] sm:gap-1.5 sm:px-5 sm:py-2 sm:text-sm"
             >
-              <Brain className="h-3.5 w-3.5 shrink-0 opacity-90" strokeWidth={1.65} aria-hidden="true" />
+              <Brain className="h-3 w-3 shrink-0 opacity-90 sm:h-3.5 sm:w-3.5" strokeWidth={1.65} aria-hidden="true" />
               <span>Reflect</span>
             </button>
           </nav>
@@ -433,31 +429,31 @@ export default function App() {
           onClick={() => {
             if (introPhase < 3) setIntroPhase(3);
           }}
-          className="relative flex min-h-[100svh] flex-col justify-start px-3.5 pt-[4.6rem] pb-20 sm:px-8 sm:pt-24 sm:pb-24 lg:px-14 lg:pt-[11vh]"
+          className="relative flex min-h-[100svh] flex-col justify-start px-3 pt-[3.6rem] pb-14 sm:px-8 sm:pt-24 sm:pb-24 lg:px-14 lg:pt-[11vh]"
         >
           <div className="mx-auto w-full max-w-6xl">
             <div
-              className="pointer-events-auto relative w-full min-w-0 max-w-[350px] transition-all duration-700 sm:max-w-[435px] lg:max-w-[465px]"
+              className="pointer-events-auto relative w-full min-w-0 max-w-[295px] transition-all duration-700 sm:max-w-[435px] lg:max-w-[465px]"
               style={{
                 opacity: introPhase >= 3 ? 1 : 0,
                 transform: introPhase >= 3 ? 'translate3d(0, 0, 0)' : 'translate3d(0, 12px, 0)',
               }}
             >
               {/* Soft translucent cream introduction panel blending gently into the watercolor sky */}
-              <div className="storybook-intro-panel px-4 py-3.5 sm:px-6 sm:py-5.5">
-                <h1 className="font-editorial text-[clamp(1.6rem,5.2vw,2.75rem)] font-normal leading-[1.13] tracking-[-0.015em] text-[#241d19]">
+              <div className="storybook-intro-panel px-3 py-2.5 sm:px-6 sm:py-5.5">
+                <h1 className="font-editorial text-[20px] font-normal leading-[1.15] tracking-[-0.015em] text-[#241d19] sm:text-[clamp(1.6rem,5.2vw,2.75rem)] sm:leading-[1.13]">
                   Hi, I&apos;m Khushi! 🌼
                 </h1>
 
-                <p className="mt-2 text-[14px] leading-[1.6] text-[#3a312a] sm:mt-3 sm:text-[16px] sm:leading-[1.65]">
+                <p className="mt-1 text-[12px] leading-[1.45] text-[#3a312a] sm:mt-3 sm:text-[16px] sm:leading-[1.65]">
                   My puppy and I love little adventures. Sometimes we pause, take a breath, and talk about how we&apos;re feeling.
                 </p>
 
-                <p className="font-editorial mt-2 text-[15.5px] font-medium text-[#4d5f39] sm:mt-3 sm:text-[18px]">
+                <p className="font-editorial mt-1 text-[13px] font-medium text-[#4d5f39] sm:mt-3 sm:text-[18px]">
                   Want to join us?
                 </p>
 
-                <div className="mt-3.5 flex flex-wrap items-center gap-3 sm:mt-5">
+                <div className="mt-2 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-3">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -465,13 +461,13 @@ export default function App() {
                       handleStartSlowBreathing();
                     }}
                     aria-pressed={isBreathingOpen}
-                    className={`btn-storybook btn-shape-c min-h-[44px] gap-2 px-5 py-2.5 text-sm font-medium sm:min-h-[48px] sm:px-6 sm:py-3 sm:text-[15px] ${
+                    className={`btn-storybook btn-shape-c min-h-[32px] gap-1.5 px-3 py-1 text-xs font-medium sm:min-h-[48px] sm:gap-2 sm:px-6 sm:py-3 sm:text-[15px] ${
                       isBreathingOpen
                         ? 'btn-storybook-secondary-active'
                         : 'btn-storybook-nav-blush'
                     }`}
                   >
-                    <Wind className="h-4 w-4 opacity-85" aria-hidden="true" />
+                    <Wind className="h-3.5 w-3.5 opacity-85 sm:h-4 sm:w-4" aria-hidden="true" />
                     <span>Breathe</span>
                   </button>
                 </div>
@@ -509,11 +505,11 @@ export default function App() {
         <section
           id="scene-assessment"
           aria-label="Personalized mental wellness assessment"
-          className="relative flex min-h-screen flex-col justify-center px-3.5 pt-20 pb-10 sm:px-10 sm:pt-24 sm:pb-12 lg:px-16"
+          className="relative flex min-h-screen flex-col justify-center px-3 pt-14 pb-6 sm:px-10 sm:pt-24 sm:pb-12 lg:px-16"
         >
           {/* Delicate painted botanical sprig bridging the hero meadow into the quiet reflection space */}
-          <div className="mx-auto mb-5 flex w-full max-w-6xl justify-start sm:mb-6 lg:mb-8" aria-hidden="true">
-            <StorybookSprigDivider className="h-6 w-48 opacity-80 sm:h-7 sm:w-64" />
+          <div className="mx-auto mb-2.5 flex w-full max-w-6xl justify-start sm:mb-6 lg:mb-8" aria-hidden="true">
+            <StorybookSprigDivider className="h-4 w-36 opacity-80 sm:h-7 sm:w-64" />
           </div>
 
           <div className="mx-auto grid w-full max-w-6xl items-start lg:grid-cols-12">
@@ -536,7 +532,7 @@ export default function App() {
         {/* Designated end-of-page resting area above the footer */}
         <div
           ref={endAreaRef}
-          className="relative z-30 flex min-h-[96px] w-full items-center justify-center py-5 sm:min-h-[104px] sm:py-6"
+          className="relative z-30 flex min-h-[155px] w-full items-end justify-start pt-5 pb-2 sm:min-h-[104px] sm:items-center sm:justify-center sm:py-6"
           style={{
             paddingLeft: 'max(0.875rem, env(safe-area-inset-left))',
             paddingRight: 'max(0.875rem, env(safe-area-inset-right))',
@@ -546,7 +542,7 @@ export default function App() {
             aria-hidden={!showEndMiniControls}
             role="region"
             aria-label="Ongoing slow breathing controls"
-            className={`storybook-note-card box-border flex w-auto max-w-[min(460px,100%)] flex-wrap items-center justify-center gap-x-2.5 gap-y-2 px-3.5 py-2.5 sm:px-4 ${
+            className={`storybook-note-card box-border flex w-auto max-w-[min(460px,100%)] flex-wrap items-center justify-center gap-x-2 gap-y-1.5 px-2.5 py-1.5 sm:gap-x-2.5 sm:gap-y-2 sm:px-4 sm:py-2.5 ${
               showEndMiniControls ? 'pointer-events-auto' : 'pointer-events-none select-none'
             }`}
             style={{
@@ -561,9 +557,9 @@ export default function App() {
           >
             <SketchFrame variant="mini" />
 
-            <div className="relative z-10 flex items-center gap-2">
+            <div className="relative z-10 flex items-center gap-1.5 sm:gap-2">
               <span
-                className={`text-[11px] font-semibold tracking-wider uppercase ${
+                className={`text-[10px] font-semibold tracking-wider uppercase sm:text-[11px] ${
                   slowBreathing.phase === 'inhale'
                     ? 'text-[#4c5f38]'
                     : slowBreathing.phase === 'hold'
@@ -573,12 +569,12 @@ export default function App() {
               >
                 {slowBreathing.status === 'paused' ? 'Paused' : slowBreathing.phase}
               </span>
-              <span className="font-handwritten text-2xl leading-none font-bold tabular-nums text-[#2b231e]">
+              <span className="font-handwritten text-lg leading-none font-bold tabular-nums text-[#2b231e] sm:text-2xl">
                 {slowBreathing.secondsLeft}
               </span>
             </div>
 
-            <div className="relative z-10 flex items-center gap-2">
+            <div className="relative z-10 flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 tabIndex={showEndMiniControls ? 0 : -1}
@@ -590,12 +586,12 @@ export default function App() {
                 aria-label={
                   slowBreathing.status === 'paused' ? 'Resume breathing' : 'Pause breathing'
                 }
-                className="btn-storybook btn-storybook-sage btn-shape-a h-9 w-9 shrink-0 sm:h-8 sm:w-8"
+                className="btn-storybook btn-storybook-sage btn-shape-a h-7 w-7 shrink-0 sm:h-8 sm:w-8"
               >
                 {slowBreathing.status === 'paused' ? (
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Play className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 ) : (
-                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Pause className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 )}
               </button>
 
@@ -604,12 +600,12 @@ export default function App() {
                 tabIndex={showEndMiniControls ? 0 : -1}
                 onClick={slowBreathing.toggleMute}
                 aria-label={slowBreathing.isMuted ? 'Turn sound on' : 'Mute sound'}
-                className="btn-storybook btn-storybook-ghost btn-shape-c h-9 w-9 shrink-0 sm:h-8 sm:w-8"
+                className="btn-storybook btn-storybook-ghost btn-shape-c h-7 w-7 shrink-0 sm:h-8 sm:w-8"
               >
                 {slowBreathing.isMuted ? (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                  <VolumeX className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 ) : (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 )}
               </button>
 
@@ -617,9 +613,9 @@ export default function App() {
                 type="button"
                 tabIndex={showEndMiniControls ? 0 : -1}
                 onClick={slowBreathing.stop}
-                className="btn-storybook btn-storybook-secondary btn-shape-b h-9 shrink-0 gap-1 px-3 text-[11px] font-semibold sm:h-8 sm:px-2.5"
+                className="btn-storybook btn-storybook-secondary btn-shape-b h-7 shrink-0 gap-1 px-2 text-[10px] font-semibold sm:h-8 sm:px-2.5 sm:text-[11px]"
               >
-                <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                <Square className="h-2 w-2 fill-current sm:h-2.5 sm:w-2.5" aria-hidden="true" />
                 STOP
               </button>
             </div>
@@ -632,17 +628,17 @@ export default function App() {
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <SketchDivider color="rgba(92, 77, 65, 0.24)" />
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2.5 px-4 py-6 text-xs text-[#6f6257] sm:flex-row sm:items-center sm:gap-3 sm:px-10 sm:py-8">
-            <p className="font-editorial inline-flex items-center gap-1.5 text-sm text-[#3d332c]">
+          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-1 px-4 py-3 text-[11px] text-[#6f6257] sm:flex-row sm:items-center sm:gap-4 sm:px-8 sm:py-3.5">
+            <p className="font-editorial inline-flex shrink-0 items-center gap-1.5 text-xs text-[#3d332c]">
               <span>MindScope</span>
               <span aria-hidden="true" className="text-[#5e6f49]/75">
                 ·
               </span>
-              <span className="font-handwritten text-base text-[#6d5d4e]">
+              <span className="font-handwritten text-sm text-[#6d5d4e]">
                 quiet space for your mind
               </span>
             </p>
-            <p className="max-w-xl leading-relaxed sm:text-right">
+            <p className="max-w-lg text-[10.5px] leading-snug sm:text-right sm:text-[11px]">
               MindScope is a peaceful self-reflection and mental wellness space. It is informational only and does not diagnose medical conditions or replace professional mental healthcare.
             </p>
           </div>

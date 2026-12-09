@@ -18,7 +18,7 @@ export const ParchmentLabel: React.FC<ParchmentLabelProps> = React.memo(
   ({ children, className = '', showFloralDoodle = true }) => {
     return (
       <div
-        className={`relative w-max max-w-[min(86vw,300px)] px-5 py-2 text-center sm:px-7 sm:py-2.5 ${className}`}
+        className={`relative w-max max-w-[min(76vw,220px)] px-3 py-1 text-center sm:max-w-[min(86vw,300px)] sm:px-7 sm:py-2.5 ${className}`}
         style={{
           backgroundImage:
             'var(--sketch-paper-grain), linear-gradient(180deg, rgba(251, 246, 234, 0.96) 0%, rgba(244, 236, 220, 0.94) 100%)',
@@ -36,7 +36,7 @@ export const ParchmentLabel: React.FC<ParchmentLabelProps> = React.memo(
           <svg
             aria-hidden="true"
             viewBox="0 0 24 22"
-            className="pointer-events-none absolute -top-2 -left-2 h-5 w-5 overflow-visible"
+            className="pointer-events-none absolute -top-1.5 -left-1.5 h-3.5 w-3.5 overflow-visible sm:-top-2 sm:-left-2 sm:h-5 sm:w-5"
             fill="none"
           >
             <path

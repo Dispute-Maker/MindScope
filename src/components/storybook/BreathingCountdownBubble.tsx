@@ -66,9 +66,9 @@ export const BreathingCountdownBubble: React.FC<BreathingCountdownBubbleProps> =
           aria-hidden="true"
         >
           {isBreathingVisible && (
-            <ParchmentLabel className="min-w-[138px] sm:min-w-[168px]">
+            <ParchmentLabel className="min-w-[96px] sm:min-w-[168px]">
               <p
-                className="font-handwritten flex items-center justify-center gap-2 whitespace-nowrap text-[21px] leading-tight font-semibold tracking-[0.03em] sm:text-[25px]"
+                className="font-handwritten flex items-center justify-center gap-1.5 whitespace-nowrap text-[15px] leading-tight font-semibold tracking-[0.03em] sm:gap-2 sm:text-[25px]"
                 style={{ color: inkColor }}
               >
                 <span>{status === 'paused' ? 'PAUSED' : PHASE_LABEL[phase]}</span>
@@ -107,8 +107,8 @@ export const BreathingCountdownBubble: React.FC<BreathingCountdownBubbleProps> =
           aria-live="polite"
         >
           {isCompletionVisible && (
-            <ParchmentLabel className="min-w-[190px] sm:min-w-[235px]">
-              <p className="font-handwritten text-[20px] leading-snug font-semibold tracking-[0.01em] text-[#4a3e35] sm:whitespace-nowrap sm:text-[24px]">
+            <ParchmentLabel className="min-w-[138px] sm:min-w-[235px]">
+              <p className="font-handwritten whitespace-nowrap text-[14.5px] leading-snug font-semibold tracking-[0.01em] text-[#4a3e35] sm:text-[24px]">
                 A little calmer, perhaps? 🌷
               </p>
             </ParchmentLabel>

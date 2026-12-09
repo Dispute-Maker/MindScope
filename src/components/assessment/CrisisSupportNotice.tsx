@@ -18,36 +18,42 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
   return (
     <div
       role="alert"
-      className="storybook-card storybook-card-rose storybook-card-a mt-5 p-4 text-left sm:mt-6 sm:p-6"
+      className="storybook-card storybook-card-rose storybook-card-a mt-3 p-3 text-left sm:mt-3 sm:p-3"
     >
       <SketchFrame variant="card-rose" />
 
-      <div className="relative z-10 flex items-start gap-2.5 sm:gap-3">
+      <div className="relative z-10 flex items-start sm:gap-2">
         <HeartHandshake
-          className="mt-0.5 h-5 w-5 shrink-0 text-[#9c5b57]"
+          className="mt-0.5 hidden h-4 w-4 shrink-0 text-[#9c5b57] sm:block"
           aria-hidden="true"
         />
-        <div className="min-w-0 flex-1 space-y-3">
-          <h3 className="font-editorial text-lg font-medium text-[#332b25]">
-            {isImmediate
-              ? 'You do not have to carry this alone — support is available right now'
-              : 'Thank you for being honest about how heavy things have felt'}
+        <div className="min-w-0 flex-1 space-y-2 sm:space-y-1.5">
+          <h3 className="font-editorial flex items-center gap-1.5 text-[14.5px]/snug font-medium text-[#332b25] sm:block sm:text-[14px]/snug">
+            <HeartHandshake
+              className="h-4 w-4 shrink-0 text-[#9c5b57] sm:hidden"
+              aria-hidden="true"
+            />
+            <span>
+              {isImmediate
+                ? 'Support is available right now'
+                : 'Real support is here for you'}
+            </span>
           </h3>
 
-          <p className="text-sm leading-relaxed text-[#4f433b]">
+          <p className="text-[11.5px] leading-snug text-[#4f433b] sm:text-[11.5px] sm:leading-snug">
             {isImmediate
-              ? 'If you are feeling unsafe or having thoughts of harming yourself, please pause here and reach out to someone who can be with you right now — a trusted friend, a family member, or a trained crisis counselor. If you are in immediate physical danger, please call your local emergency services (such as 911, 112, or 999) right away.'
-              : 'Even when you feel safe right now, heavy thoughts deserve real human care. Consider letting a trusted friend, family member, or healthcare professional know how you have been feeling, or reaching out to a free, confidential listening line below.'}
+              ? 'Reach out to someone you trust or a free 24/7 helpline below. In immediate danger, call 911, 112, or 999.'
+              : 'Heavy thoughts deserve care. Reach out to someone you trust or a free, confidential helpline below.'}
           </p>
 
-          <div className="grid gap-3 pt-1 sm:grid-cols-2">
-            <div className="storybook-card storybook-card-a border-[#9c5b57]/32 bg-[#fffdf9]/95 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#8c4e4a]">
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="grid grid-cols-2 gap-1.5 pt-0.5 sm:gap-1.5 sm:pt-0">
+            <div className="storybook-card storybook-card-a border-[#9c5b57]/32 bg-[#fffdf9]/95 p-2 sm:p-2">
+              <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#8c4e4a] sm:gap-1.5 sm:text-[10.5px]">
+                <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>US &amp; Canada</span>
               </div>
-              <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call or text{' '}
+              <p className="mt-0.5 text-[12px]/tight font-medium text-[#332b25] sm:text-[12px]/tight">
+                Call/text{' '}
                 <a
                   href="tel:988"
                   className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
@@ -55,18 +61,17 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                   988
                 </a>
               </p>
-              <p className="mt-0.5 text-xs text-[#66594f]">
-                Suicide &amp; Crisis Lifeline · Free, confidential, 24/7. Or text HOME to 741741.
+              <p className="mt-0.5 text-[10px]/tight text-[#66594f] sm:text-[10px]/tight">
+                24/7 · Text HOME to 741741
               </p>
             </div>
 
-            <div className="storybook-card storybook-card-b border-[#9c5b57]/32 bg-[#fffdf9]/95 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#8c4e4a]">
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>United Kingdom</span>
+            <div className="storybook-card storybook-card-b border-[#9c5b57]/32 bg-[#fffdf9]/95 p-2 sm:p-2">
+              <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#8c4e4a] sm:gap-1.5 sm:text-[10.5px]">
+                <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>UK</span>
               </div>
-              <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call{' '}
+              <p className="mt-0.5 text-[12px]/tight font-medium text-[#332b25] sm:text-[12px]/tight">
                 <a
                   href="tel:111"
                   className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
@@ -81,25 +86,24 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                   116 123
                 </a>
               </p>
-              <p className="mt-0.5 text-xs text-[#66594f]">
-                NHS Mental Health (111) or Samaritans (116 123) · Free, 24/7.
+              <p className="mt-0.5 text-[10px]/tight text-[#66594f] sm:text-[10px]/tight">
+                NHS / Samaritans · 24/7
               </p>
             </div>
 
-            <div className="storybook-card storybook-card-c border-[#9c5b57]/32 bg-[#fffdf9]/95 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#8c4e4a]">
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="storybook-card storybook-card-c border-[#9c5b57]/32 bg-[#fffdf9]/95 p-2 sm:p-2">
+              <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#8c4e4a] sm:gap-1.5 sm:text-[10.5px]">
+                <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>India</span>
               </div>
-              <p className="mt-1 text-sm font-medium text-[#332b25]">
-                Call{' '}
+              <p className="mt-0.5 text-[12px]/tight font-medium text-[#332b25] sm:text-[12px]/tight">
                 <a
                   href="tel:14416"
                   className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
                 >
                   14416
                 </a>{' '}
-                or{' '}
+                ·{' '}
                 <a
                   href="tel:18005990019"
                   className="tabular-nums font-semibold text-[#7a3f3b] underline decoration-[#9c5b57]/55 underline-offset-2 hover:text-[#5e2d2a]"
@@ -107,32 +111,32 @@ export const CrisisSupportNotice: React.FC<CrisisSupportNoticeProps> = ({ level 
                   1800-599-0019
                 </a>
               </p>
-              <p className="mt-0.5 text-xs text-[#66594f]">
-                Tele-MANAS (14416) &amp; Kiran Mental Health Helpline · Free, 24/7.
+              <p className="mt-0.5 text-[10px]/tight text-[#66594f] sm:text-[10px]/tight">
+                Tele-MANAS &amp; Kiran · 24/7
               </p>
             </div>
 
-            <div className="storybook-card storybook-card-d border-[#9c5b57]/32 bg-[#fffdf9]/95 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#8c4e4a]">
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Worldwide Directory</span>
+            <div className="storybook-card storybook-card-d border-[#9c5b57]/32 bg-[#fffdf9]/95 p-2 sm:p-2">
+              <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#8c4e4a] sm:gap-1.5 sm:text-[10.5px]">
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Worldwide</span>
               </div>
               <a
                 href="https://findahelpline.com/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="nav-scribble-link mt-1 inline-flex items-center gap-1 text-sm font-semibold text-[#8c4e4a] hover:text-[#6e3a36]"
+                className="nav-scribble-link mt-0.5 inline-flex max-w-full items-center gap-1 text-[11.5px]/tight font-semibold break-all text-[#8c4e4a] hover:text-[#6e3a36] sm:text-[12px]/tight sm:break-normal"
               >
                 findahelpline.com
               </a>
-              <p className="mt-0.5 text-xs text-[#66594f]">
-                Find free, confidential crisis support in your country right now.
+              <p className="mt-0.5 text-[10px]/tight text-[#66594f] sm:text-[10px]/tight">
+                Free helplines by country
               </p>
             </div>
           </div>
 
-          <p className="pt-1 text-xs leading-relaxed text-[#6b5d54]">
-            MindScope is a gentle self-reflection space, not an emergency or clinical service. Reaching out to a real person who can support you today matters deeply.
+          <p className="pt-0.5 text-[10px] leading-snug text-[#6b5d54] sm:pt-0 sm:text-[10px] sm:leading-snug">
+            MindScope isn&apos;t an emergency service — please reach out to a real person.
           </p>
         </div>
       </div>

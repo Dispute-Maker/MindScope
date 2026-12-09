@@ -325,20 +325,20 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     const registeredEmail = submittedEmail || email.trim();
 
     return (
-      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-24 px-4 py-6 sm:px-8 sm:py-8">
+      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-16 px-3 py-3 sm:max-w-[560px] sm:scroll-mt-20 sm:px-6 sm:py-5">
         <SketchFrame variant="folio" />
         <SketchCornerSprig
           variant="blossom"
-          className="absolute top-3 right-3 h-9 w-11 opacity-70 sm:top-4 sm:right-4 sm:h-10 sm:w-12"
+          className="absolute top-2 right-2 h-6 w-7 opacity-65 sm:top-3 sm:right-3 sm:h-8 sm:w-9 sm:opacity-70"
         />
 
         <div className="relative z-10">
           <div className="text-center">
-            <p className="font-handwritten text-base font-semibold tracking-wide text-[#6b5d52]">
+            <p className="font-handwritten text-[13px] font-semibold tracking-wide text-[#6b5d52] sm:text-sm">
               MindScope · Check-in Snapshot
             </p>
 
-            <h2 className="font-editorial mt-1 text-2xl font-normal text-[#332b25] sm:text-[1.7rem]">
+            <h2 className="font-editorial mt-0.5 text-[16px] leading-snug font-normal text-[#332b25] sm:mt-0.5 sm:text-[1.4rem] sm:leading-snug">
               Your little moment of self-discovery is complete.
             </h2>
           </div>
@@ -349,30 +349,30 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           )}
 
           {/* Three compact editorial insight cards grounded strictly in actual responses */}
-          <div className="mt-5 space-y-3">
-            <article className="storybook-card storybook-card-sage storybook-card-a px-4 py-3.5 sm:px-5 sm:py-4">
-              <h3 className="font-editorial text-[15px] font-medium text-[#2f3b24]">
+          <div className="mt-2.5 space-y-1.5 sm:mt-3 sm:space-y-2">
+            <article className="storybook-card storybook-card-sage storybook-card-a px-2.5 py-2 sm:px-4 sm:py-2.5">
+              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#2f3b24] sm:text-[13.5px] sm:leading-snug">
                 Your Current Well-being
               </h3>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[#463d34]">
+              <p className="mt-0.5 text-[11px] leading-snug text-[#463d34] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
                 {snapshot.currentWellbeing}
               </p>
             </article>
 
-            <article className="storybook-card storybook-card-b px-4 py-3.5 sm:px-5 sm:py-4">
-              <h3 className="font-editorial text-[15px] font-medium text-[#332b25]">
+            <article className="storybook-card storybook-card-b px-2.5 py-2 sm:px-4 sm:py-2.5">
+              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#332b25] sm:text-[13.5px] sm:leading-snug">
                 Something Going Well
               </h3>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[#4a4037]">
+              <p className="mt-0.5 text-[11px] leading-snug text-[#4a4037] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
                 {snapshot.goingWell}
               </p>
             </article>
 
-            <article className="storybook-card storybook-card-rose storybook-card-c px-4 py-3.5 sm:px-5 sm:py-4">
-              <h3 className="font-editorial text-[15px] font-medium text-[#5f3532]">
+            <article className="storybook-card storybook-card-rose storybook-card-c px-2.5 py-2 sm:px-4 sm:py-2.5">
+              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#5f3532] sm:text-[13.5px] sm:leading-snug">
                 One Gentle Next Step
               </h3>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[#4d3f3a]">
+              <p className="mt-0.5 text-[11px] leading-snug text-[#4d3f3a] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
                 {snapshot.gentleNextStep}
               </p>
             </article>
@@ -382,7 +382,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           <div
             role="status"
             aria-live="polite"
-            className={`relative mt-5 overflow-hidden rounded-[18px_12px_20px_14px/13px_18px_12px_16px] border-[1.6px] px-4 py-4 sm:px-5 sm:py-4.5 ${
+            className={`relative mt-2.5 overflow-hidden rounded-[18px_12px_20px_14px/13px_18px_12px_16px] border-[1.6px] px-3 py-2.5 sm:mt-3 sm:px-4 sm:py-3 ${
               emailDeliveryStatus === 'sent'
                 ? 'border-[#4d6338]/50 bg-gradient-to-br from-[#e6f0da] via-[#eef5e6] to-[#faf5e8] shadow-[3px_4px_0_rgba(77,99,56,0.18),0_10px_22px_-12px_rgba(62,80,45,0.26)]'
                 : emailDeliveryStatus === 'pending'
@@ -403,13 +403,13 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             {emailDeliveryStatus === 'sent' && (
               <SketchCornerSprig
                 variant="leaf"
-                className="absolute -top-0.5 right-1.5 h-8 w-10 opacity-55"
+                className="absolute -top-0.5 right-1 h-6 w-7 opacity-50 sm:right-1.5 sm:h-7 sm:w-8 sm:opacity-55"
               />
             )}
 
-            <div className="relative z-10 flex items-start gap-3 sm:gap-3.5">
+            <div className="relative z-10 flex items-start sm:gap-3">
               <span
-                className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px_9px_14px_10px/10px_13px_9px_12px] border-[1.5px] ${
+                className={`mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-[11px_8px_12px_9px/9px_11px_8px_10px] border-[1.5px] sm:flex ${
                   emailDeliveryStatus === 'sent'
                     ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5] shadow-[2px_2.5px_0_rgba(63,83,44,0.28)]'
                     : emailDeliveryStatus === 'pending'
@@ -419,15 +419,15 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 aria-hidden="true"
               >
                 {emailDeliveryStatus === 'failed' ? (
-                  <AlertCircle className="h-4.5 w-4.5" />
+                  <AlertCircle className="h-4 w-4" />
                 ) : (
-                  <Mail className="h-4.5 w-4.5" />
+                  <Mail className="h-4 w-4" />
                 )}
               </span>
 
-              <div className="min-w-0 flex-1 pr-1 sm:pr-4">
+              <div className="min-w-0 flex-1 sm:pr-4">
                 <h3
-                  className={`font-editorial text-[17px] font-medium leading-snug tracking-[-0.01em] ${
+                  className={`font-editorial flex items-center gap-1.5 text-[14px] font-medium leading-snug tracking-[-0.01em] sm:block sm:text-[15px] ${
                     emailDeliveryStatus === 'sent'
                       ? 'text-[#253419]'
                       : emailDeliveryStatus === 'pending'
@@ -435,14 +435,32 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                         : 'text-[#6c3330]'
                   }`}
                 >
-                  {emailDeliveryStatus === 'sent'
-                    ? 'Check your mail'
-                    : emailDeliveryStatus === 'pending'
-                      ? 'Preparing your personal report'
-                      : 'Unable to confirm email delivery'}
+                  <span
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[7px_5px_8px_6px/6px_7px_5px_6px] border-[1.3px] sm:hidden ${
+                      emailDeliveryStatus === 'sent'
+                        ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5]'
+                        : emailDeliveryStatus === 'pending'
+                          ? 'border-[#706052]/35 bg-[#fdfbf6] text-[#6a5c50]'
+                          : 'border-[#8a4c48] bg-[#9c5b57] text-[#fdf8f6]'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {emailDeliveryStatus === 'failed' ? (
+                      <AlertCircle className="h-3 w-3" />
+                    ) : (
+                      <Mail className="h-3 w-3" />
+                    )}
+                  </span>
+                  <span>
+                    {emailDeliveryStatus === 'sent'
+                      ? 'Check your mail'
+                      : emailDeliveryStatus === 'pending'
+                        ? 'Preparing your personal report'
+                        : 'Unable to confirm email delivery'}
+                  </span>
                 </h3>
 
-                <p className="mt-1 text-[12.5px] leading-relaxed text-[#423b33] sm:text-[13.5px]">
+                <p className="mt-1 text-[11px] leading-snug text-[#423b33] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
                   {emailDeliveryStatus === 'sent'
                     ? "We've sent your personalized wellness report to your registered email address. Take a moment to read it for more insights and gentle self-care suggestions. 🌿"
                     : emailDeliveryStatus === 'pending'
@@ -451,7 +469,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 </p>
 
                 {registeredEmail && (
-                  <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-[9px_6px_10px_7px/7px_9px_6px_8px] border border-[#5e6f49]/30 bg-[#fbfaf5]/88 px-2.5 py-1 text-[11.5px] font-medium text-[#465635] shadow-[1px_1.5px_0_rgba(77,99,56,0.1)]">
+                  <p className="mt-1.5 inline-flex max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 rounded-[9px_6px_10px_7px/7px_9px_6px_8px] border border-[#5e6f49]/30 bg-[#fbfaf5]/88 px-2 py-0.5 text-[10.5px] font-medium text-[#465635] shadow-[1px_1.5px_0_rgba(77,99,56,0.1)] sm:mt-1.5 sm:flex-nowrap sm:items-center sm:gap-1.5 sm:px-2 sm:py-0.5 sm:text-[11px]">
                     <span className="shrink-0 opacity-80">
                       {emailDeliveryStatus === 'sent'
                         ? 'Sent to'
@@ -459,20 +477,22 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                           ? 'Destination'
                           : 'Registered email'}
                     </span>
-                    <span className="truncate font-semibold text-[#29221d]">{registeredEmail}</span>
+                    <span className="break-all font-semibold text-[#29221d] sm:truncate sm:break-normal">
+                      {registeredEmail}
+                    </span>
                   </p>
                 )}
                 {emailDeliveryStatus === 'failed' && (
-                  <div className="mt-3">
+                  <div className="mt-2 sm:mt-2">
                     <button
                       type="button"
                       disabled={isRetryingEmail}
                       onClick={() => void submitAssessment(true)}
-                      className="btn-storybook btn-storybook-secondary btn-shape-c min-h-[36px] gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+                      className="btn-storybook btn-storybook-secondary btn-shape-c min-h-[32px] gap-1 px-2.5 py-1 text-[11px] font-medium sm:min-h-[32px] sm:gap-1.5 sm:px-3 sm:py-1 sm:text-[11.5px]"
                     >
                       {isRetryingEmail ? (
                         <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                           Retrying email delivery...
                         </>
                       ) : (
@@ -485,18 +505,18 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             </div>
           </div>
 
-          <div className="mt-5 flex justify-center">
+          <div className="mt-3 flex justify-center sm:mt-3.5">
             <button
               type="button"
               onClick={handleReset}
-              className="btn-storybook btn-storybook-ink btn-shape-b min-h-[42px] gap-2 px-5 py-2 text-sm font-medium"
+              className="btn-storybook btn-storybook-ink btn-shape-b min-h-[34px] gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:min-h-[36px] sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-[13px]"
             >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               Begin another reflection
             </button>
           </div>
 
-          <p className="mt-5 text-center text-[11px] leading-relaxed text-[#8a7d72]">
+          <p className="mt-2.5 text-center text-[9.5px] leading-snug text-[#8a7d72] sm:mt-3 sm:text-[10.5px] sm:leading-snug">
             {reflectionSummary?.disclaimer || snapshot.disclaimer}
           </p>
         </div>
@@ -505,29 +525,29 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   }
 
   return (
-    <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-2xl scroll-mt-24 px-4 py-6 sm:px-10 sm:py-10">
+    <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-2xl scroll-mt-16 px-3.5 py-3.5 sm:max-w-[590px] sm:scroll-mt-20 sm:px-7 sm:py-5">
       <SketchFrame variant="folio" />
       <SketchCornerSprig
         variant="leaf"
-        className="absolute top-2.5 right-3 hidden h-9 w-11 opacity-60 sm:block sm:top-3.5 sm:right-4"
+        className="absolute top-2.5 right-3 hidden h-8 w-9 opacity-60 sm:block sm:top-3 sm:right-3.5"
       />
 
       <div className="relative z-10">
         {/* Illustrated stepping-stone progress path */}
-        <div className="mb-6 sm:mb-7">
-          <div className="flex items-center justify-between gap-3 pr-0 text-xs text-[#736559] sm:pr-12">
-            <span>
+        <div className="mb-3 sm:mb-4">
+          <div className="flex items-center justify-between gap-2 pr-0 text-[11px] text-[#736559] sm:gap-3 sm:pr-10 sm:text-xs">
+            <span className="truncate">
               {isDetailsStep
                 ? 'Final step · Your reflection delivery'
                 : currentQuestion?.stepLabel}
             </span>
-            <span className="font-handwritten shrink-0 text-base font-semibold tabular-nums text-[#5d5045]">
+            <span className="font-handwritten shrink-0 text-sm font-semibold tabular-nums text-[#5d5045] sm:text-[15px]">
               Step {stepIndex + 1} of {totalSteps}
             </span>
           </div>
 
           <div
-            className="mt-2.5 flex items-center gap-1 sm:gap-2"
+            className="mt-1.5 flex items-center gap-1 sm:mt-1.5 sm:gap-1.5"
             role="progressbar"
             aria-valuenow={stepIndex + 1}
             aria-valuemin={1}
@@ -551,7 +571,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     }
                   }}
                   aria-label={`Go to step ${idx + 1}`}
-                  className={`storybook-stone h-2.5 flex-1 border-[1.3px] ${
+                  className={`storybook-stone h-2 flex-1 border-[1.3px] sm:h-2 ${
                     isCurrent
                       ? 'scale-y-115 border-[#7d4542]/75 bg-[#9c5b57] shadow-[1px_1.5px_0_rgba(125,69,66,0.22)]'
                       : isCompleted
@@ -567,18 +587,18 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         <form onSubmit={handleFormSubmit} noValidate>
           {!isDetailsStep && currentQuestion ? (
             <div>
-              <h2 className="font-editorial text-2xl font-normal leading-snug text-[#332b25] sm:text-[1.75rem]">
+              <h2 className="font-editorial text-[17px] font-normal leading-snug text-[#332b25] sm:text-[1.35rem] sm:leading-snug">
                 {currentQuestion.prompt}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#66594f] sm:text-[15px]">
+              <p className="mt-1 text-[11.5px] leading-snug text-[#66594f] sm:mt-1 sm:text-[13px] sm:leading-snug">
                 {currentQuestion.subtext}
               </p>
 
               {/* 1-5 SCALE QUESTION */}
               {currentQuestion.type === 'scale' && currentQuestion.scaleOptions && (
-                <fieldset className="mt-6">
+                <fieldset className="mt-3 sm:mt-3.5">
                   <legend className="sr-only">{currentQuestion.prompt}</legend>
-                  <div className="space-y-3">
+                  <div className="space-y-1.5 sm:space-y-2">
                     {currentQuestion.scaleOptions.map((option, idx) => {
                       const selected =
                         answers[currentQuestion.id as ScaleQuestionId] === option.value;
@@ -591,15 +611,15 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                             handleScaleSelect(currentQuestion.id as ScaleQuestionId, option.value)
                           }
                           aria-pressed={selected}
-                          className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left sm:gap-4 sm:px-5 ${
+                          className={`storybook-option ${shapeClass} flex min-h-[40px] w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left sm:min-h-[44px] sm:gap-3 sm:px-4 sm:py-2 ${
                             selected
-                              ? 'border-[#5e6f49] bg-[#eef2e6] text-[#2c251f] shadow-[2.5px_3px_0_rgba(94,111,73,0.2)]'
+                              ? 'border-[#5e6f49] bg-[#eef2e6] text-[#2c251f] shadow-[2px_2.5px_0_rgba(94,111,73,0.2)] sm:shadow-[2.5px_3px_0_rgba(94,111,73,0.2)]'
                               : 'border-[#706052]/30 bg-[#fdfbf6]/86 text-[#3f352e] hover:border-[#706052]/54 hover:bg-[#f7f2e8]'
                           }`}
                         >
-                          <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-3.5">
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                             <span
-                              className={`font-handwritten flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px_6px_10px_7px/7px_10px_6px_9px] border-[1.4px] text-lg font-bold tabular-nums transition-colors ${
+                              className={`font-handwritten flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px_5px_8px_6px/6px_8px_5px_7px] border-[1.3px] text-sm font-bold tabular-nums transition-colors sm:h-7 sm:w-7 sm:rounded-[8px_6px_9px_6px/6px_9px_6px_8px] sm:border-[1.4px] sm:text-[15px] ${
                                 selected
                                   ? 'border-[#445233] bg-[#5e6f49] text-[#fbf9f4] shadow-[1px_1.5px_0_rgba(68,82,51,0.24)]'
                                   : 'border-[#706052]/34 bg-[#efe8da] text-[#55493f]'
@@ -608,15 +628,17 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                               {option.value}
                             </span>
                             <div className="min-w-0">
-                              <div className="text-sm font-medium sm:text-[15px]">
+                              <div className="text-[12.5px] font-medium leading-tight sm:text-[13.5px] sm:leading-tight">
                                 {option.label}
                               </div>
-                              <div className="text-xs text-[#73665b]">{option.hint}</div>
+                              <div className="text-[10.5px] leading-tight text-[#73665b] sm:text-[11.5px] sm:leading-tight">
+                                {option.hint}
+                              </div>
                             </div>
                           </div>
 
                           {selected && (
-                            <Check className="h-4 w-4 shrink-0 text-[#5e6f49]" aria-hidden="true" />
+                            <Check className="h-3.5 w-3.5 shrink-0 text-[#5e6f49] sm:h-4 sm:w-4" aria-hidden="true" />
                           )}
                         </button>
                       );
@@ -628,9 +650,9 @@ export const WellnessAssessment: React.FC = React.memo(() => {
               {/* MULTIPLE CHOICE (DURATION OR DEDICATED SAFETY CHECK) */}
               {(currentQuestion.type === 'choice' || currentQuestion.type === 'safety') &&
                 currentQuestion.choiceOptions && (
-                  <fieldset className="mt-6">
+                  <fieldset className="mt-3 sm:mt-3.5">
                     <legend className="sr-only">{currentQuestion.prompt}</legend>
-                    <div className="space-y-3">
+                    <div className="space-y-1.5 sm:space-y-1.5">
                       {currentQuestion.choiceOptions.map((option, idx) => {
                         const currentVal =
                           currentQuestion.id === 'safety_check'
@@ -650,27 +672,27 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                               )
                             }
                             aria-pressed={selected}
-                            className={`storybook-option ${shapeClass} flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left sm:gap-4 sm:px-5 sm:py-3.5 ${
+                            className={`storybook-option ${shapeClass} flex min-h-[40px] w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-left sm:min-h-[42px] sm:gap-3 sm:px-4 sm:py-2 ${
                               selected
                                 ? currentQuestion.id === 'safety_check' && option.value !== 'safe'
-                                  ? 'border-[#9c5b57] bg-[#f8eae7] text-[#2c251f] shadow-[2.5px_3px_0_rgba(156,91,87,0.2)]'
-                                  : 'border-[#5e6f49] bg-[#eef2e6] text-[#2c251f] shadow-[2.5px_3px_0_rgba(94,111,73,0.2)]'
+                                  ? 'border-[#9c5b57] bg-[#f8eae7] text-[#2c251f] shadow-[2px_2.5px_0_rgba(156,91,87,0.2)] sm:shadow-[2.5px_3px_0_rgba(156,91,87,0.2)]'
+                                  : 'border-[#5e6f49] bg-[#eef2e6] text-[#2c251f] shadow-[2px_2.5px_0_rgba(94,111,73,0.2)] sm:shadow-[2.5px_3px_0_rgba(94,111,73,0.2)]'
                                 : 'border-[#706052]/30 bg-[#fdfbf6]/86 text-[#3f352e] hover:border-[#706052]/54 hover:bg-[#f7f2e8]'
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="text-sm font-medium sm:text-[15px]">
+                              <div className="text-[12.5px] font-medium leading-tight sm:text-[13.5px] sm:leading-tight">
                                 {option.label}
                               </div>
                               {option.description && (
-                                <div className="mt-0.5 text-xs text-[#73665b]">
+                                <div className="mt-0.5 text-[10.5px] leading-snug text-[#73665b] sm:text-[11.5px] sm:leading-tight">
                                   {option.description}
                                 </div>
                               )}
                             </div>
                             {selected && (
                               <Check
-                                className={`h-4 w-4 shrink-0 ${
+                                className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
                                   currentQuestion.id === 'safety_check' && option.value !== 'safe'
                                     ? 'text-[#9c5b57]'
                                     : 'text-[#62724c]'
@@ -694,7 +716,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
 
             {/* OPTIONAL OPEN TEXT REFLECTION (Q11) */}
             {currentQuestion.type === 'text' && (
-              <div className="mt-6">
+              <div className="mt-2.5 sm:mt-4">
                 <label htmlFor="mindscope-goal" className="sr-only">
                   {currentQuestion.prompt}
                 </label>
@@ -707,10 +729,10 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setAnswers((prev) => ({ ...prev, improvement_goal: e.target.value }))
                   }
                   placeholder={currentQuestion.placeholder}
-                  className="storybook-input w-full px-3.5 py-3 text-[16px] leading-relaxed text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:py-3.5 sm:text-[15px]"
+                  className="storybook-input h-[78px] w-full px-2.5 py-1.5 text-[12px] leading-snug text-[#332b25] placeholder:text-[11.5px] placeholder:text-[#96897d] sm:h-[104px] sm:px-3.5 sm:py-2.5 sm:text-[13.5px] sm:leading-relaxed sm:placeholder:text-[13.5px]"
                 />
-                <p className="mt-2 text-xs text-[#7e7166]">
-                  Optional — you are welcome to leave this blank or share whatever comes to mind.
+                <p className="mt-1 text-[10.5px] text-[#7e7166] sm:mt-1.5 sm:text-[11px]">
+                  Optional — leave blank if you prefer.
                 </p>
               </div>
             )}
@@ -718,24 +740,24 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         ) : (
           /* FINAL STEP: PERSONAL INFORMATION & CONSENT */
           <div>
-            <h2 className="font-editorial text-2xl font-normal leading-snug text-[#332b25] sm:text-[1.75rem]">
+            <h2 className="font-editorial text-[17px] font-normal leading-snug text-[#332b25] sm:text-[1.35rem] sm:leading-snug">
               Where should we send your personalized reflection?
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#66594f] sm:text-[15px]">
-              We will craft a thoughtful, non-diagnostic wellness reflection based on the answers you shared and send it gently to your inbox.
+            <p className="mt-1 text-[11.5px] leading-snug text-[#66594f] sm:mt-1 sm:text-[12.5px] sm:leading-snug">
+              We&apos;ll email your personal reflection based on your answers.
             </p>
 
             {safetyLevel && safetyLevel !== 'safe' && (
               <CrisisSupportNotice level={safetyLevel} />
             )}
 
-            <div className="mt-6 space-y-4">
+            <div className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
               <div>
                 <label
                   htmlFor="mindscope-name"
-                  className="block text-sm font-medium text-[#3d332c]"
+                  className="block text-[11.5px] font-medium text-[#3d332c] sm:text-[12px]"
                 >
-                  Your first name or preferred name
+                  Name
                 </label>
                 <input
                   id="mindscope-name"
@@ -749,16 +771,16 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setValidationError('');
                   }}
                   placeholder="How should we greet you?"
-                  className="storybook-input mt-1.5 min-h-[46px] w-full px-3.5 py-2.5 text-[16px] text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:text-[15px]"
+                  className="storybook-input mt-0.5 min-h-[34px] w-full px-2.5 py-1 text-[12px] text-[#332b25] placeholder:text-[11.5px] placeholder:text-[#96897d] sm:mt-1 sm:min-h-[36px] sm:px-3 sm:py-1.5 sm:text-[13px] sm:placeholder:text-[12.5px]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="mindscope-email"
-                  className="block text-sm font-medium text-[#3d332c]"
+                  className="block text-[11.5px] font-medium text-[#3d332c] sm:text-[12px]"
                 >
-                  Email address
+                  Email
                 </label>
                 <input
                   id="mindscope-email"
@@ -772,14 +794,14 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     setValidationError('');
                   }}
                   placeholder="you@example.com"
-                  className="storybook-input mt-1.5 min-h-[46px] w-full px-3.5 py-2.5 text-[16px] text-[#332b25] placeholder:text-[#96897d] sm:px-4 sm:text-[15px]"
+                  className="storybook-input mt-0.5 min-h-[34px] w-full px-2.5 py-1 text-[12px] text-[#332b25] placeholder:text-[11.5px] placeholder:text-[#96897d] sm:mt-1 sm:min-h-[36px] sm:px-3 sm:py-1.5 sm:text-[13px] sm:placeholder:text-[12.5px]"
                 />
               </div>
 
-              <div className="pt-2">
+              <div className="pt-0.5 sm:pt-0.5">
                 <label
                   htmlFor="mindscope-consent"
-                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-3 p-3.5 sm:gap-3.5 sm:p-4 ${
+                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-2 p-2 sm:gap-2.5 sm:p-2.5 ${
                     consent
                       ? 'border-[#5e6f49]/65 bg-[#eef2e6]/88 shadow-[2px_2.5px_0_rgba(94,111,73,0.15)]'
                       : 'border-[#706052]/30 bg-[#f8f3ea]/88 hover:border-[#706052]/50'
@@ -809,8 +831,8 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                       />
                     </span>
                   </span>
-                  <span className="text-xs leading-relaxed text-[#52463d] sm:text-[13px]">
-                    I agree that my name, email address, and reflection answers may be processed to generate and email my personalized MindScope wellness report. I understand that MindScope is for personal self-reflection only and is not a clinical diagnosis or medical service.
+                  <span className="text-[10.5px] leading-snug text-[#52463d] sm:text-[11.5px] sm:leading-snug">
+                    I agree to receive my MindScope reflection by email and understand it is for self-reflection only, not medical or clinical advice.
                   </span>
                 </label>
               </div>
@@ -822,9 +844,9 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         {validationError && (
           <div
             role="alert"
-            className="storybook-card storybook-card-rose storybook-card-b mt-5 flex items-start gap-2.5 px-4 py-3 text-sm text-[#7f433f]"
+            className="storybook-card storybook-card-rose storybook-card-b mt-3 flex items-start gap-2 px-3 py-2 text-xs text-[#7f433f] sm:mt-3.5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[13px]"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
             <span>{validationError}</span>
           </div>
         )}
@@ -833,53 +855,53 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         {submissionStatus === 'error' && submissionError && (
           <div
             role="alert"
-            className="storybook-card storybook-card-rose storybook-card-c mt-5 p-4 text-sm text-[#783f3b]"
+            className="storybook-card storybook-card-rose storybook-card-c mt-3 p-3 text-xs text-[#783f3b] sm:mt-3.5 sm:p-3 sm:text-[13px]"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <div className="space-y-2">
+            <div className="flex items-start gap-2 sm:gap-2">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+              <div className="space-y-1.5 sm:space-y-1">
                 <p className="font-medium">Unable to send your reflection right now</p>
-                <p className="text-xs leading-relaxed text-[#6b4642]">{submissionError}</p>
+                <p className="text-[11px] leading-relaxed text-[#6b4642] sm:text-xs">{submissionError}</p>
               </div>
             </div>
           </div>
         )}
 
         {/* Navigation footer with hand-drawn ink divider */}
-        <div className="mt-7 pt-2 sm:mt-8">
-          <SketchDivider className="mb-4 sm:mb-5" />
-          <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+        <div className="mt-3.5 pt-1 sm:mt-4 sm:pt-1">
+          <SketchDivider className="mb-2.5 sm:mb-3" />
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
             <button
               type="button"
               onClick={handlePrevious}
               disabled={stepIndex === 0 || submissionStatus === 'submitting'}
-              className={`btn-storybook btn-storybook-ghost btn-shape-c min-h-[44px] shrink-0 gap-1.5 px-3 py-2 text-sm font-medium sm:gap-2 sm:px-4 ${
+              className={`btn-storybook btn-storybook-ghost btn-shape-c min-h-[34px] shrink-0 gap-1 px-2.5 py-1.5 text-xs font-medium sm:min-h-[38px] sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-[13px] ${
                 stepIndex === 0 ? 'pointer-events-none opacity-0' : ''
               }`}
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               Previous
             </button>
 
             {!isDetailsStep ? (
               <button
                 type="submit"
-                className="btn-storybook btn-storybook-sage btn-shape-a min-h-[44px] gap-1.5 px-4 py-2.5 text-sm font-medium sm:gap-2 sm:px-6"
+                className="btn-storybook btn-storybook-sage btn-shape-a min-h-[34px] gap-1 px-3.5 py-1.5 text-xs font-medium sm:min-h-[38px] sm:gap-1.5 sm:px-5 sm:py-1.5 sm:text-[13px]"
               >
                 {currentQuestion?.id === 'improvement_goal' && !answers.improvement_goal.trim()
                   ? 'Skip & continue'
                   : 'Continue'}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={submissionStatus === 'submitting'}
-                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[44px] gap-1.5 px-4 py-2.5 text-sm font-medium sm:gap-2 sm:px-6"
+                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[34px] gap-1 px-3.5 py-1.5 text-xs font-medium sm:min-h-[38px] sm:gap-1.5 sm:px-5 sm:py-1.5 sm:text-[13px]"
               >
                 {submissionStatus === 'submitting' ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                     Sending...
                   </>
                 ) : submissionStatus === 'error' ? (

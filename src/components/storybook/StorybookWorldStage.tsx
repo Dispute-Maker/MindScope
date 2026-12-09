@@ -824,11 +824,11 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         nextGPose = bStatus === 'approaching' ? 'resting' : 'slow_breathing';
         nextPPose = 'sitting';
       } else if (isScrollingToQuiz) {
-        const walkProgress = smoothstep(0.14, 0.78, currentP);
-        const quizTreeGirlX = isCompact ? 84 : 85.5;
-        const quizTreeGirlY = isCompact ? 84 : 76.5;
-        const quizTreePuppyX = isCompact ? 68 : 75;
-        const quizTreePuppyY = isCompact ? 88 : 82;
+        const walkProgress = smoothstep(0.14, isNarrowMobile ? 0.65 : 0.78, currentP);
+        const quizTreeGirlX = isNarrowMobile ? 78 : isCompact ? 84 : 85.5;
+        const quizTreeGirlY = isNarrowMobile ? 75.5 : isCompact ? 84 : 76.5;
+        const quizTreePuppyX = isNarrowMobile ? 56 : isCompact ? 68 : 75;
+        const quizTreePuppyY = isNarrowMobile ? 80.5 : isCompact ? 88 : 82;
 
         gx = lerp(75, quizTreeGirlX, walkProgress);
         gy = lerp(71, quizTreeGirlY, walkProgress);
@@ -836,8 +836,9 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         px = lerp(63.5, quizTreePuppyX, walkProgress);
         py = lerp(77.5, quizTreePuppyY, walkProgress);
         pScale = lerp(0.92, isCompact ? 0.74 : 0.85, walkProgress);
-        nextGPose = currentP >= 0.68 ? 'reflecting' : 'idle';
-        nextPPose = currentP >= 0.68 ? 'sleeping' : 'sitting';
+        const sitThreshold = isNarrowMobile ? 0.58 : 0.68;
+        nextGPose = currentP >= sitThreshold ? 'reflecting' : 'idle';
+        nextPPose = currentP >= sitThreshold ? 'sleeping' : 'sitting';
       }
 
       if (girlContainerRef.current) {
@@ -965,10 +966,10 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
       const breathePuppyScale = isNarrowMobile ? 0.82 : isCompact ? 0.86 : 0.94;
 
       // Separate scroll-driven questionnaire tree coordinates (used ONLY when breathing is idle)
-      const quizTreeGirlX = isCompact ? 84 : 85.5;
-      const quizTreeGirlY = isCompact ? 84 : 76.5;
-      const quizTreePuppyX = isCompact ? 68 : 75;
-      const quizTreePuppyY = isCompact ? 88 : 82;
+      const quizTreeGirlX = isNarrowMobile ? 78 : isCompact ? 84 : 85.5;
+      const quizTreeGirlY = isNarrowMobile ? 75.5 : isCompact ? 84 : 76.5;
+      const quizTreePuppyX = isNarrowMobile ? 56 : isCompact ? 68 : 75;
+      const quizTreePuppyY = isNarrowMobile ? 80.5 : isCompact ? 88 : 82;
 
       if (!isApproaching) {
         girl.settleTimer = 0;
@@ -1008,7 +1009,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
         targetPuppyY = breathePuppyY;
         targetPuppyScale = breathePuppyScale;
       } else if (isScrollingToQuiz) {
-        const walkProgress = smoothstep(0.14, 0.78, prog);
+        const walkProgress = smoothstep(0.14, isNarrowMobile ? 0.65 : 0.78, prog);
 
         targetGirlX = lerp(girl.departureX, quizTreeGirlX, walkProgress);
         targetGirlY = lerp(girl.departureY, quizTreeGirlY, walkProgress);
@@ -1226,14 +1227,15 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
           puppyStepping = true;
         }
       } else if (isScrollingToQuiz) {
+        const sitThreshold = isNarrowMobile ? 0.58 : 0.68;
         const arrivedAtQuizTree =
-          prog >= 0.68 &&
-          Math.abs(quizTreeGirlX - girl.x) < 3.6 &&
-          girlSpeed < 3.2;
+          prog >= sitThreshold &&
+          Math.abs(quizTreeGirlX - girl.x) < (isNarrowMobile ? 5.5 : 3.6) &&
+          girlSpeed < (isNarrowMobile ? 4.5 : 3.2);
         const puppyArrived =
-          prog >= 0.68 &&
-          Math.abs(quizTreePuppyX - puppy.x) < 4.5 &&
-          puppySpeed < 3.2;
+          prog >= sitThreshold &&
+          Math.abs(quizTreePuppyX - puppy.x) < (isNarrowMobile ? 6.0 : 4.5) &&
+          puppySpeed < (isNarrowMobile ? 4.5 : 3.2);
 
         if (arrivedAtQuizTree) {
           girl.seatedAtTree = true;
@@ -1477,6 +1479,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = ({
             text={activeThought}
             visible={thoughtVisible && !isInBreathingMode && !showChatInviteBubble}
             anchorXPercent={girlAnchorX}
+            isMobile={isMobile}
           />
 
           {/* Subtle warm cream & sage speech bubble shown ONLY on desktop hover or keyboard focus */}
