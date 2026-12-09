@@ -615,7 +615,7 @@ export default function App() {
         {/* Designated end-of-page resting area above the footer */}
         <div
           ref={endAreaRef}
-          className="relative z-30 flex min-h-[120px] w-full shrink-0 items-end justify-start pt-4 pb-3 sm:min-h-[104px] sm:items-center sm:justify-center sm:py-6"
+          className="relative z-30 flex min-h-[168px] w-full shrink-0 items-end justify-start pt-4 pb-3 sm:min-h-[104px] sm:items-center sm:justify-center sm:py-6"
           style={{
             paddingLeft: 'max(0.875rem, env(safe-area-inset-left))',
             paddingRight: 'max(0.875rem, env(safe-area-inset-right))',

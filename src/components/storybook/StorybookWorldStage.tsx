@@ -71,6 +71,34 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+const MOBILE_STAGE_VH_UNIT =
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('height', '100lvh')
+    ? 'lvh'
+    : 'vh';
+
+/**
+ * Computes safe horizontal max vw coordinates on desktop so Khushi and her puppy
+ * stay visibly in the open area to the left of the floating CompanionChatWindow
+ * (sm:right-6 sm:w-[min(400px,calc(100vw-3rem))]) ONLY while chat is open.
+ */
+function getDesktopChatSafeBounds(vw: number): {
+  maxGirlX: number;
+  maxPuppyX: number;
+} {
+  const safeVw = Math.max(1, vw);
+  const chatWidthPx = Math.min(400, Math.max(0, safeVw - 48));
+  const chatLeftPx = safeVw - 24 - chatWidthPx;
+  const girlHalfPx = Math.max(52, Math.min(83, safeVw * 0.056));
+  const puppyHalfPx = Math.max(37, Math.min(60, safeVw * 0.04));
+
+  return {
+    maxGirlX: Math.max(18, ((chatLeftPx - girlHalfPx - 24) / safeVw) * 100),
+    maxPuppyX: Math.max(14, ((chatLeftPx - puppyHalfPx - 20) / safeVw) * 100),
+  };
+}
+
 const SKY_PETALS = [
   { x: 110, y: 80, r: 3.2, c: '#F8F4EE', d: 0 },
   { x: 240, y: 120, r: 2.8, c: '#E6B2AA', d: 1.2 },
@@ -707,6 +735,14 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
       }
     }, [introPhase, lifecycleRef]);
 
+    const isChatOpenRef = useRef(isChatOpen);
+    useEffect(() => {
+      isChatOpenRef.current = isChatOpen;
+      if (lifecycleRef.current.canRunCharacterPhysics) {
+        resumePhysicsLoopRef.current?.();
+      }
+    }, [isChatOpen, lifecycleRef]);
+
     // Fan out scroll updates to the SVG backdrop, and wake the auto-sleeping character physics loop
     // ONLY when desktop chase physics are active and character targets can actually move.
     useEffect(() => {
@@ -967,23 +1003,25 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
       const bStatus = slowBreathing.status;
       const isInBreathingMode = bStatus !== 'idle';
 
-      // Mobile profile: 3 crisp, stable svh-anchored states (zero scroll-jitter, always clear of footer)
+      // Mobile profile: 3 crisp, stable lvh-anchored states locked 1:1 to the static 100lvh
+      // painted stage so Khushi & Puppy stay visibly grounded on the sunlit walking path
+      // (below the Assessment card and clear above the footer, with zero URL-bar drift).
       if (isMobile) {
-        let gx = 72;
-        let gy = 74;
-        let gScale = 0.94;
-        let px = 56;
-        let py = 80;
-        let pScale = 0.84;
+        let gx = 68;
+        let gy = 77.5;
+        let gScale = 0.92;
+        let px = 48;
+        let py = 83;
+        let pScale = 0.82;
         let nextGPose: GirlPose = 'curious';
         let nextPPose: PuppyPose = 'curious';
 
         if (isInBreathingMode) {
           gx = 66;
-          gy = 72;
+          gy = 77.5;
           gScale = 0.9;
-          px = 81;
-          py = 77;
+          px = 82;
+          py = 82;
           pScale = 0.8;
           nextGPose = bStatus === 'approaching' ? 'resting' : 'slow_breathing';
           nextPPose = 'sitting';
@@ -992,21 +1030,21 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
           scrollZone === 'settled' ||
           scrollZone === 'bottom'
         ) {
-          gx = 78;
-          gy = 68;
-          gScale = 0.82;
-          px = 58;
-          py = 72;
-          pScale = 0.72;
+          gx = 74;
+          gy = 77.5;
+          gScale = 0.86;
+          px = 52;
+          py = 83;
+          pScale = 0.76;
           nextGPose = 'reflecting';
           nextPPose = 'sleeping';
         }
 
         if (girlContainerRef.current) {
-          girlContainerRef.current.style.transform = `translate3d(${gx.toFixed(1)}vw, ${gy.toFixed(1)}svh, 0) translate(-50%, -50%) scale(${gScale.toFixed(3)})`;
+          girlContainerRef.current.style.transform = `translate3d(${gx.toFixed(1)}vw, ${gy.toFixed(1)}${MOBILE_STAGE_VH_UNIT}, 0) translate(-50%, -50%) scale(${gScale.toFixed(3)})`;
         }
         if (puppyContainerRef.current) {
-          puppyContainerRef.current.style.transform = `translate3d(${px.toFixed(1)}vw, ${py.toFixed(1)}svh, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
+          puppyContainerRef.current.style.transform = `translate3d(${px.toFixed(1)}vw, ${py.toFixed(1)}${MOBILE_STAGE_VH_UNIT}, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
         }
 
         girlXRef.current = gx;
@@ -1072,6 +1110,14 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
         nextPPose = currentP >= sitThreshold ? 'sleeping' : 'sitting';
       }
 
+      if (isChatOpen) {
+        const chatBounds = getDesktopChatSafeBounds(vw);
+        gx = Math.min(gx, chatBounds.maxGirlX);
+        if (px > chatBounds.maxPuppyX) {
+          px = Math.max(12, Math.min(chatBounds.maxPuppyX, gx - 10.5));
+        }
+      }
+
       if (girlContainerRef.current) {
         girlContainerRef.current.style.transform = `translate3d(${gx.toFixed(2)}vw, ${gy.toFixed(2)}vh, 0) translate(-50%, -50%) scale(${gScale.toFixed(3)})`;
       }
@@ -1105,7 +1151,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
         window.removeEventListener('resize', applyDiscretePositions);
       }
     };
-  }, [useStaticCharacterTransitions, isMobile, reducedMotion, slowBreathing.status, scrollZone, scrollProgressRef]);
+  }, [useStaticCharacterTransitions, isMobile, isChatOpen, reducedMotion, slowBreathing.status, scrollZone, scrollProgressRef]);
 
   // Unified continuous physics loop (desktop only — GPU compositor transforms + isolated stride updates,
   // auto-sleeps with 0% CPU when characters have settled under the tree or during seated breathing,
@@ -1234,21 +1280,34 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
       const isCompact = vw < 1024;
       const isNarrowMobile = vw < 640;
 
+      const restrictForDesktopChat = isChatOpenRef.current && !mobileNow;
+      const chatBounds = restrictForDesktopChat ? getDesktopChatSafeBounds(vw) : null;
+
       // PERMANENT RESPONSIVE RIGHT-SIDE BREATHING ANCHOR BENEATH THE EXISTING FLOWERING TREE:
       // - Girl: ~66% across hero width, seated feet/ground shadow resting ~18% above bottom (82vh)
-      // - Puppy: seated naturally beside her, slightly to her right
-      const breatheGirlX = 66;
+      // - Puppy: seated naturally beside her, slightly to her right (shifts left of her if desktop chat is open)
+      const breatheGirlX = chatBounds ? Math.min(66, chatBounds.maxGirlX) : 66;
       const breatheGirlY = isNarrowMobile ? 76.5 : isCompact ? 74.5 : 71.5;
       const breatheGirlScale = isNarrowMobile ? 0.92 : isCompact ? 0.96 : 1.05;
 
-      const breathePuppyX = isNarrowMobile ? 81.5 : isCompact ? 79.5 : 76.8;
+      const rawBreathePuppyX = isNarrowMobile ? 81.5 : isCompact ? 79.5 : 76.8;
+      const breathePuppyX =
+        chatBounds && rawBreathePuppyX > chatBounds.maxPuppyX
+          ? Math.max(12, Math.min(chatBounds.maxPuppyX, breatheGirlX - 10.5))
+          : rawBreathePuppyX;
       const breathePuppyY = isNarrowMobile ? 80.5 : isCompact ? 79.0 : 77.4;
       const breathePuppyScale = isNarrowMobile ? 0.82 : isCompact ? 0.86 : 0.94;
 
       // Separate scroll-driven questionnaire tree coordinates (used ONLY when breathing is idle)
-      const quizTreeGirlX = isNarrowMobile ? 78 : isCompact ? 84 : 85.5;
+      const rawQuizTreeGirlX = isNarrowMobile ? 78 : isCompact ? 84 : 85.5;
+      const quizTreeGirlX = chatBounds
+        ? Math.min(rawQuizTreeGirlX, chatBounds.maxGirlX)
+        : rawQuizTreeGirlX;
       const quizTreeGirlY = isNarrowMobile ? 75.5 : isCompact ? 84 : 76.5;
-      const quizTreePuppyX = isNarrowMobile ? 56 : isCompact ? 68 : 75;
+      const rawQuizTreePuppyX = isNarrowMobile ? 56 : isCompact ? 68 : 75;
+      const quizTreePuppyX = chatBounds
+        ? Math.max(12, Math.min(rawQuizTreePuppyX, chatBounds.maxPuppyX, quizTreeGirlX - 10.5))
+        : rawQuizTreePuppyX;
       const quizTreePuppyY = isNarrowMobile ? 80.5 : isCompact ? 88 : 82;
 
       if (!isApproaching) {
@@ -1269,11 +1328,19 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
         girl.wasScrollingToQuiz = false;
       }
 
-      // Hysteresis-protected unseating prevents pose flicker near the sit threshold
+      // Hysteresis-protected unseating prevents pose flicker near the sit threshold,
+      // and smoothly stands up to walk if desktop chat shifts the resting spot horizontally.
       const sitThreshold = isNarrowMobile ? 0.58 : 0.68;
       if (prog < sitThreshold - 0.08 && !isInBreathingMode) {
         girl.seatedAtTree = false;
         puppy.seatedAtTree = false;
+      } else if (isScrollingToQuiz) {
+        if (Math.abs(quizTreeGirlX - girl.x) > 5.0) {
+          girl.seatedAtTree = false;
+        }
+        if (Math.abs(quizTreePuppyX - puppy.x) > 5.5) {
+          puppy.seatedAtTree = false;
+        }
       }
 
       let targetGirlX = 75;
@@ -1301,26 +1368,37 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
         targetPuppyX = lerp(puppy.departureX, quizTreePuppyX, walkProgress);
         targetPuppyY = lerp(puppy.departureY, quizTreePuppyY, walkProgress);
         targetPuppyScale = lerp(0.92, isCompact ? 0.74 : 0.85, walkProgress);
+
+        if (chatBounds) {
+          targetGirlX = Math.min(targetGirlX, chatBounds.maxGirlX);
+          targetPuppyX = Math.min(targetPuppyX, chatBounds.maxPuppyX);
+        }
       } else {
         girl.seatedAtTree = false;
 
         if (introPhaseRef.current < 2) {
-          targetGirlX = 75;
+          targetGirlX = chatBounds ? Math.min(75, chatBounds.maxGirlX) : 75;
           targetGirlY = 71;
           targetGirlScale = 1.04;
-          targetPuppyX = 63.5;
+          targetPuppyX = chatBounds ? Math.min(63.5, chatBounds.maxPuppyX) : 63.5;
           targetPuppyY = 77.5;
           targetPuppyScale = 0.94;
         } else {
-          const minChaseX = isCompact ? 16 : 24;
-          const maxChaseX = isCompact ? 84 : 86;
+          const minChaseX = chatBounds ? (isCompact ? 12 : 16) : isCompact ? 16 : 24;
+          const baseMaxChaseX = isCompact ? 84 : 86;
+          const maxChaseX = chatBounds
+            ? Math.max(minChaseX, Math.min(baseMaxChaseX, chatBounds.maxGirlX))
+            : baseMaxChaseX;
 
           const desiredX = lead.cursorActive
             ? Math.max(minChaseX, Math.min(maxChaseX, lead.x))
             : Math.max(minChaseX, Math.min(maxChaseX, lead.x * 0.94 + 3));
 
           const distToLead = Math.abs(desiredX - girl.x);
-          targetGirlX = distToLead < 3.4 ? girl.x : desiredX;
+          targetGirlX = Math.max(
+            minChaseX,
+            Math.min(maxChaseX, distToLead < 3.4 ? girl.x : desiredX)
+          );
           targetGirlY = (isCompact ? 76 : 71) + Math.sin((girl.x - 50) * 0.08) * 1.6;
           targetGirlScale = isCompact ? 0.94 : 1.04;
 
@@ -1346,16 +1424,27 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
 
           const dirSign = girl.facing === 'left' ? -1 : 1;
           const minPuppyX = isCompact ? 10 : 14;
-          const maxPuppyX = isCompact ? 90 : 92;
+          const baseMaxPuppyX = isCompact ? 90 : 92;
+          const maxPuppyX = chatBounds
+            ? Math.max(minPuppyX, Math.min(baseMaxPuppyX, chatBounds.maxPuppyX))
+            : baseMaxPuppyX;
 
           if (puppy.playAction === 'dash') {
-            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, targetGirlX + dirSign * 13));
+            let desiredPuppyX = targetGirlX + dirSign * 13;
+            if (chatBounds && desiredPuppyX > maxPuppyX) {
+              desiredPuppyX = targetGirlX - 11.5;
+            }
+            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, desiredPuppyX));
             targetPuppyY = targetGirlY + 5.6;
           } else if (puppy.playAction === 'sniff') {
-            targetPuppyX = puppy.x;
+            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, puppy.x));
             targetPuppyY = targetGirlY + 6.4;
           } else {
-            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, targetGirlX + dirSign * 9.8));
+            let desiredPuppyX = targetGirlX + dirSign * 9.8;
+            if (chatBounds && desiredPuppyX > maxPuppyX) {
+              desiredPuppyX = targetGirlX - 9.8;
+            }
+            targetPuppyX = Math.max(minPuppyX, Math.min(maxPuppyX, desiredPuppyX));
             targetPuppyY = targetGirlY + 6.0;
           }
           targetPuppyScale = targetGirlScale * 0.9;
@@ -1833,7 +1922,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
           style={{
             width: 'clamp(74px, 8vw, 120px)',
             transform: isMobile
-              ? 'translate3d(56vw, 80svh, 0) translate(-50%, -50%) scale(0.84)'
+              ? `translate3d(48vw, 83${MOBILE_STAGE_VH_UNIT}, 0) translate(-50%, -50%) scale(0.82)`
               : 'translate3d(63.5vw, 77.5vh, 0) translate(-50%, -50%) scale(0.94)',
           }}
         >
@@ -1854,7 +1943,7 @@ export const StorybookWorldStage: React.FC<StorybookWorldStageProps> = React.mem
           style={{
             width: 'clamp(104px, 11.2vw, 166px)',
             transform: isMobile
-              ? 'translate3d(72vw, 74svh, 0) translate(-50%, -50%) scale(0.94)'
+              ? `translate3d(68vw, 77.5${MOBILE_STAGE_VH_UNIT}, 0) translate(-50%, -50%) scale(0.92)`
               : 'translate3d(75vw, 71vh, 0) translate(-50%, -50%) scale(1.04)',
           }}
         >
