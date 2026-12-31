@@ -30,7 +30,6 @@ import {
   type ScaleQuestionId,
 } from '../../lib/assessmentData';
 import { UserAvatar } from '../auth/UserAvatar';
-import { StorybookSprigDivider } from '../storybook/NatureElements';
 
 type AccountPageMode = 'profile' | 'settings' | 'assessments' | 'reports';
 
@@ -234,17 +233,17 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
           : 'Your reports';
 
   return (
-    <main className="auth-page-backdrop watercolor-paper-grain min-h-[100svh] px-4 py-8 sm:px-6 sm:py-12">
-      <div className="mx-auto w-full max-w-3xl">
+    <main className="auth-page-backdrop watercolor-paper-grain min-h-[100svh] px-4 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto w-full max-w-[820px]">
         {/* Clean top return bar & section switcher */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 px-1">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 px-0.5">
           <a
             href="/"
             onClick={(event) => {
               event.preventDefault();
               navigateApp('/');
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-medium text-[#4d5f39] transition-colors hover:text-[#2f3d21]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-medium text-[#4d5f39] transition-colors hover:text-[#2f3d21]"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             <span>Back to MindScope</span>
@@ -260,7 +259,7 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
                 event.preventDefault();
                 navigateApp('/profile');
               }}
-              className={`min-h-[34px] rounded-lg px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] rounded-lg px-3 py-1 text-sm font-medium whitespace-nowrap transition-colors ${
                 mode === 'profile'
                   ? 'bg-[#e6eed8] text-[#2f3d21]'
                   : 'text-[#6b5d54] hover:text-[#2f3d21]'
@@ -274,7 +273,7 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
                 event.preventDefault();
                 navigateApp('/settings');
               }}
-              className={`min-h-[34px] rounded-lg px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] rounded-lg px-3 py-1 text-sm font-medium whitespace-nowrap transition-colors ${
                 mode === 'settings'
                   ? 'bg-[#e6eed8] text-[#2f3d21]'
                   : 'text-[#6b5d54] hover:text-[#2f3d21]'
@@ -288,41 +287,41 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
         {authNotice && (
           <p
             role="status"
-            className="mb-5 rounded-2xl border border-[#d6b779]/55 bg-[#faf2dc]/90 px-4 py-3 text-sm text-[#67512e]"
+            className="mb-3.5 rounded-xl border border-[#d6b779]/55 bg-[#faf2dc]/90 px-4 py-2.5 text-sm text-[#67512e]"
           >
             {authNotice}
           </p>
         )}
 
         {/* ================================================================
-            MY PROFILE — warm, personal watercolor profile layout
+            MY PROFILE — compact, welcoming, readable in one glance
             ================================================================ */}
         {mode === 'profile' && user && (
-          <div className="space-y-6">
-            <section className="storybook-sheet relative overflow-hidden p-6 sm:p-9">
-              <SubtleLeafCorner className="absolute -top-2 -right-3 h-24 w-32 opacity-75 sm:h-28 sm:w-36" />
+          <div className="space-y-3.5">
+            <section className="storybook-sheet relative overflow-hidden px-5 py-5 sm:px-7 sm:py-6">
+              <SubtleLeafCorner className="absolute -top-2 -right-3 h-20 w-28 opacity-70" />
 
-              <div className="relative flex flex-col items-center gap-5 text-center sm:flex-row sm:items-center sm:gap-7 sm:text-left">
+              <div className="relative flex flex-col items-center gap-4 text-center sm:flex-row sm:gap-5 sm:text-left">
                 <div className="relative shrink-0">
                   <div
                     aria-hidden="true"
-                    className="absolute -inset-2 rounded-full bg-gradient-to-br from-[#dce6cb]/70 via-[#f6eedb]/65 to-[#f1d9d3]/65 blur-[2px]"
+                    className="absolute -inset-1.5 rounded-full bg-gradient-to-br from-[#dce6cb]/70 via-[#f6eedb]/65 to-[#f1d9d3]/65 blur-[2px]"
                   />
                   <UserAvatar
                     name={user.name}
                     email={user.email}
                     avatarUrl={user.avatarUrl}
-                    size="2xl"
-                    className="relative border-2 border-[#fbf9f4] ring-1 ring-[#5e6f49]/35"
+                    size="xl"
+                    className="relative border-2 border-[#fbf9f4] ring-1 ring-[#5e6f49]/35 sm:h-[76px] sm:w-[76px]"
                   />
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="font-handwritten text-xl text-[#5e6f49]">Your quiet corner</p>
-                  <h1 className="font-editorial mt-0.5 text-[28px] leading-tight text-[#2c251f] sm:text-[34px]">
+                  <p className="font-handwritten text-lg leading-none text-[#5e6f49]">Your quiet corner</p>
+                  <h1 className="font-editorial mt-1 text-[26px] leading-tight text-[#2c251f] sm:text-[30px]">
                     {user.name}
                   </h1>
-                  <div className="mt-2 flex flex-col items-center gap-1 text-sm text-[#6b5d54] sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+                  <p className="mt-1 flex flex-col items-center gap-0.5 text-xs text-[#6b5d54] sm:flex-row sm:flex-wrap sm:gap-2 sm:text-sm">
                     <span className="break-all">{user.email}</span>
                     <span aria-hidden="true" className="hidden text-[#9a8b7d] sm:inline">
                       ·
@@ -330,46 +329,38 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
                     <span className="text-[#5a6946]">
                       {accountMethodLabel(user.hasGoogleLinked, user.hasPassword)}
                     </span>
-                  </div>
+                  </p>
+                  <p className="mt-2 text-xs text-[#736559] sm:text-[13px]">
+                    Your reflections and reports stay private to your account.
+                  </p>
                 </div>
               </div>
-
-              <div className="mt-7 flex justify-center sm:justify-start" aria-hidden="true">
-                <StorybookSprigDivider className="h-5 w-44 opacity-70 sm:w-56" />
-              </div>
-
-              <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#5c5047]">
-                Your reflections, saved reports, and companion conversations stay private to your account. Take things at your own gentle pace whenever you return.
-              </p>
             </section>
 
-            {/* Personal reflection & settings cards */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Compact shortcut cards */}
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <a
                 href="/assessments"
                 onClick={(event) => {
                   event.preventDefault();
                   navigateApp('/assessments');
                 }}
-                className="group flex flex-col justify-between rounded-[22px] border border-[#72815b]/22 bg-gradient-to-br from-[#fbf9f3]/95 via-[#f4f6ee]/92 to-[#edf2e3]/88 p-6 shadow-[0_6px_18px_-14px_rgba(62,50,40,0.2)] transition-transform duration-150 ease-out hover:-translate-y-0.5"
+                className="group flex items-center justify-between gap-4 rounded-[20px] border border-[#72815b]/22 bg-gradient-to-br from-[#fbf9f3]/95 via-[#f4f6ee]/92 to-[#edf2e3]/88 px-5 py-4 shadow-[0_6px_18px_-14px_rgba(62,50,40,0.2)] transition-transform duration-150 ease-out hover:-translate-y-0.5"
               >
-                <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#e4ecd6] text-[#4d5f39]">
-                    <BookOpen size={19} strokeWidth={1.7} aria-hidden="true" />
+                <div className="flex items-center gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e4ecd6] text-[#4d5f39]">
+                    <BookOpen size={18} strokeWidth={1.7} aria-hidden="true" />
                   </span>
-                  <h2 className="font-editorial mt-4 text-xl text-[#2c251f]">Your reflections</h2>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#6b5d54]">
-                    Revisit the answers from your past MindScope reflection check-ins.
-                  </p>
+                  <div>
+                    <h2 className="font-editorial text-lg leading-snug text-[#2c251f]">Reflections</h2>
+                    <p className="text-xs text-[#6b5d54]">View past check-in answers</p>
+                  </div>
                 </div>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#4d5f39]">
-                  <span>View reflections</span>
-                  <ArrowRight
-                    size={15}
-                    className="transition-transform duration-150 group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </span>
+                <ArrowRight
+                  size={16}
+                  className="shrink-0 text-[#4d5f39] transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
               </a>
 
               <a
@@ -378,51 +369,48 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
                   event.preventDefault();
                   navigateApp('/reports');
                 }}
-                className="group flex flex-col justify-between rounded-[22px] border border-[#c78681]/24 bg-gradient-to-br from-[#fcf9f4]/95 via-[#f9f1ed]/92 to-[#f6e8e3]/88 p-6 shadow-[0_6px_18px_-14px_rgba(62,50,40,0.2)] transition-transform duration-150 ease-out hover:-translate-y-0.5"
+                className="group flex items-center justify-between gap-4 rounded-[20px] border border-[#c78681]/24 bg-gradient-to-br from-[#fcf9f4]/95 via-[#f9f1ed]/92 to-[#f6e8e3]/88 px-5 py-4 shadow-[0_6px_18px_-14px_rgba(62,50,40,0.2)] transition-transform duration-150 ease-out hover:-translate-y-0.5"
               >
-                <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3dfd9] text-[#8b4f4a]">
-                    <FileText size={19} strokeWidth={1.7} aria-hidden="true" />
+                <div className="flex items-center gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f3dfd9] text-[#8b4f4a]">
+                    <FileText size={18} strokeWidth={1.7} aria-hidden="true" />
                   </span>
-                  <h2 className="font-editorial mt-4 text-xl text-[#2c251f]">Your reports</h2>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#6b5d54]">
-                    Read your personalized non-diagnostic wellness summaries anytime.
-                  </p>
+                  <div>
+                    <h2 className="font-editorial text-lg leading-snug text-[#2c251f]">Reports</h2>
+                    <p className="text-xs text-[#6b5d54]">Read saved wellness summaries</p>
+                  </div>
                 </div>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#8b4f4a]">
-                  <span>View reports</span>
-                  <ArrowRight
-                    size={15}
-                    className="transition-transform duration-150 group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </span>
+                <ArrowRight
+                  size={16}
+                  className="shrink-0 text-[#8b4f4a] transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[#72604f]/15 bg-[#fbf8f1]/82 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#72604f]/15 bg-[#fbf8f1]/82 px-4 py-2.5">
               <a
                 href="/settings"
                 onClick={(event) => {
                   event.preventDefault();
                   navigateApp('/settings');
                 }}
-                className="inline-flex min-h-[40px] items-center gap-2 text-sm font-semibold text-[#4d5f39] hover:text-[#2f3d21]"
+                className="inline-flex min-h-[38px] items-center gap-2 text-sm font-semibold text-[#4d5f39] hover:text-[#2f3d21]"
               >
-                <Settings size={16} aria-hidden="true" />
-                <span>Manage Account Settings</span>
+                <Settings size={15} aria-hidden="true" />
+                <span>Account Settings</span>
               </a>
 
               <button
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="auth-text-button inline-flex cursor-pointer items-center gap-2"
+                className="auth-text-button inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 py-1.5"
               >
                 {signingOut ? (
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <LogOut size={16} aria-hidden="true" />
+                  <LogOut size={15} aria-hidden="true" />
                 )}
                 <span>{signingOut ? 'Logging out…' : 'Log out'}</span>
               </button>
@@ -436,268 +424,213 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
         )}
 
         {/* ================================================================
-            ACCOUNT SETTINGS — separate cards + storybook About MindScope
+            ACCOUNT SETTINGS — compact zero-scroll layout
             ================================================================ */}
         {mode === 'settings' && user && (
-          <div className="space-y-6">
-            <header className="px-1">
-              <h1 className="font-editorial text-[30px] leading-tight text-[#2c251f] sm:text-[34px]">
-                {heading}
-              </h1>
-              <p className="mt-1.5 text-sm text-[#6b5d54]">
-                Manage your personal details, sign-in options, and learn more about MindScope.
-              </p>
-            </header>
+          <div className="space-y-3.5">
+            <h1 className="font-editorial px-0.5 text-2xl leading-tight text-[#2c251f] sm:text-[27px]">
+              {heading}
+            </h1>
 
-            {/* Card 1: Personal information */}
-            <section
-              aria-labelledby="settings-personal-heading"
-              className="storybook-sheet relative overflow-hidden p-6 sm:p-8"
-            >
-              <SubtleLeafCorner className="absolute -top-3 -right-4 h-20 w-28 opacity-55" />
-              <div className="relative">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eedb] text-[#4d5f39]">
-                    <User size={19} strokeWidth={1.7} aria-hidden="true" />
+            {/* Side-by-side compact settings cards on desktop */}
+            <div className="grid gap-3.5 md:grid-cols-12">
+              {/* Card 1: Personal information */}
+              <section
+                aria-labelledby="settings-personal-heading"
+                className="storybook-sheet relative overflow-hidden p-4 sm:p-5 md:col-span-7"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e7eedb] text-[#4d5f39]">
+                    <User size={16} strokeWidth={1.75} aria-hidden="true" />
                   </span>
-                  <div>
-                    <h2
-                      id="settings-personal-heading"
-                      className="font-editorial text-xl text-[#2c251f]"
-                    >
-                      Personal information
-                    </h2>
-                    <p className="text-sm text-[#6b5d54]">
-                      Update how your name appears in MindScope.
-                    </p>
-                  </div>
+                  <h2
+                    id="settings-personal-heading"
+                    className="font-editorial text-lg text-[#2c251f]"
+                  >
+                    Personal information
+                  </h2>
                 </div>
 
-                <form onSubmit={(event) => void handleProfileSave(event)} noValidate className="mt-6">
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="settings-display-name" className="auth-label">
-                        Display name
-                      </label>
-                      <input
-                        id="settings-display-name"
-                        type="text"
-                        autoComplete="name"
-                        disabled={savingProfile}
-                        maxLength={100}
-                        value={displayName}
-                        onChange={(event) => {
-                          setDisplayName(event.target.value);
-                          if (nameError) setNameError(null);
-                          if (saveMessage) setSaveMessage(null);
-                        }}
-                        aria-invalid={Boolean(nameError)}
-                        className={`auth-input ${nameError ? 'auth-input-error' : ''}`}
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="settings-email" className="auth-label">
-                        Email address
-                      </label>
-                      <input
-                        id="settings-email"
-                        type="email"
-                        value={user.email}
-                        disabled
-                        readOnly
-                        className="auth-input"
-                      />
-                    </div>
+                <form onSubmit={(event) => void handleProfileSave(event)} noValidate className="mt-3.5">
+                  <label htmlFor="settings-display-name" className="auth-label text-xs">
+                    Display name
+                  </label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      id="settings-display-name"
+                      type="text"
+                      autoComplete="name"
+                      disabled={savingProfile}
+                      maxLength={100}
+                      value={displayName}
+                      onChange={(event) => {
+                        setDisplayName(event.target.value);
+                        if (nameError) setNameError(null);
+                        if (saveMessage) setSaveMessage(null);
+                      }}
+                      aria-invalid={Boolean(nameError)}
+                      className={`auth-input mt-0 min-h-[42px] flex-1 py-2 text-sm ${nameError ? 'auth-input-error' : ''}`}
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingProfile || displayName.trim() === user.name}
+                      className="auth-primary-button min-h-[42px] shrink-0 cursor-pointer px-4 py-2 text-xs sm:text-sm"
+                    >
+                      {savingProfile ? (
+                        <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <span>Save</span>
+                      )}
+                    </button>
                   </div>
 
+                  <p className="mt-2 truncate text-xs text-[#6b5d54]">{user.email}</p>
+
                   {nameError && (
-                    <p role="alert" className="mt-3 flex items-center gap-1.5 text-xs text-[#9c4c47]">
-                      <AlertCircle size={14} aria-hidden="true" />
+                    <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#9c4c47]">
+                      <AlertCircle size={13} aria-hidden="true" />
                       <span>{nameError}</span>
                     </p>
                   )}
                   {saveMessage && (
-                    <p role="status" className="mt-3 flex items-center gap-1.5 text-xs text-[#3b5723]">
-                      <CheckCircle2 size={14} aria-hidden="true" />
+                    <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-[#3b5723]">
+                      <CheckCircle2 size={13} aria-hidden="true" />
                       <span>{saveMessage}</span>
                     </p>
                   )}
-
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    <button
-                      type="submit"
-                      disabled={savingProfile || displayName.trim() === user.name}
-                      className="auth-primary-button cursor-pointer"
-                    >
-                      {savingProfile ? (
-                        <>
-                          <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                          <span>Saving…</span>
-                        </>
-                      ) : (
-                        <span>Save changes</span>
-                      )}
-                    </button>
-                  </div>
                 </form>
-              </div>
-            </section>
+              </section>
 
-            {/* Card 2: Connected Google account */}
-            <section
-              aria-labelledby="settings-google-heading"
-              className="storybook-sheet p-6 sm:p-8"
-            >
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3.5">
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1ebdc] text-[#5c5047]">
-                    <ShieldCheck size={19} strokeWidth={1.7} aria-hidden="true" />
+              {/* Card 2: Connected Google account */}
+              <section
+                aria-labelledby="settings-google-heading"
+                className="storybook-sheet flex flex-col justify-between p-4 sm:p-5 md:col-span-5"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f1ebdc] text-[#5c5047]">
+                    <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
                   </span>
-                  <div>
-                    <h2
-                      id="settings-google-heading"
-                      className="font-editorial text-xl text-[#2c251f]"
-                    >
-                      Connected Google account
-                    </h2>
-                    <p className="mt-1 text-sm text-[#6b5d54]">
-                      {user.hasGoogleLinked
-                        ? `Linked to ${user.email}. Your Google profile picture refreshes automatically when you sign in.`
-                        : 'Link your Google account for quick, password-free sign-in and automatic profile picture sync.'}
-                    </p>
-                    <p className="mt-2 text-xs font-medium text-[#5a6946]">
-                      {accountMethodLabel(user.hasGoogleLinked, user.hasPassword)}
-                    </p>
-                  </div>
+                  <h2
+                    id="settings-google-heading"
+                    className="font-editorial text-lg text-[#2c251f]"
+                  >
+                    Google account
+                  </h2>
                 </div>
 
-                {user.hasGoogleLinked ? (
-                  <div className="flex shrink-0 items-center gap-2 text-sm font-medium text-[#3b5723]">
-                    <CheckCircle2 size={17} aria-hidden="true" />
-                    <span>Connected</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={linkingGoogle}
-                    onClick={handleLinkGoogle}
-                    className="auth-google-button w-full shrink-0 cursor-pointer sm:w-auto sm:px-5"
-                  >
-                    {linkingGoogle ? (
-                      <>
-                        <LoaderCircle size={16} className="animate-spin text-[#5e6f49]" aria-hidden="true" />
-                        <span>Connecting…</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg aria-hidden="true" viewBox="0 0 48 48" className="h-4 w-4 shrink-0">
-                          <path fill="#4285F4" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.148 5.851l6.508 5.04C41.502 34.648 44 29.702 44 24c0-1.341-.138-2.65-.389-3.917Z" />
-                          <path fill="#34A853" d="M24 44c5.4 0 9.92-1.79 13.227-4.85l-6.508-5.04c-1.79 1.2-4.08 1.92-6.719 1.92-5.17 0-9.56-3.49-11.13-8.19l-6.69 5.16C9.44 39.6 16.2 44 24 44Z" />
-                          <path fill="#FBBC05" d="M12.87 27.84a12.08 12.08 0 0 1 0-7.68l-6.69-5.16a20 20 0 0 0 0 18l6.69-5.16Z" />
-                          <path fill="#EA4335" d="M24 12.08c2.94 0 5.58 1.01 7.66 3l5.73-5.73C33.92 6.02 29.4 4 24 4 16.2 4 9.44 8.4 6.18 15l6.69 5.16c1.57-4.7 5.96-8.08 11.13-8.08Z" />
-                        </svg>
-                        <span>Link Google account</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </section>
+                <div className="mt-3">
+                  <p className="text-xs leading-relaxed text-[#6b5d54]">
+                    {user.hasGoogleLinked
+                      ? 'Synced for quick sign-in & avatar.'
+                      : 'Link Google for easy one-tap sign-in.'}
+                  </p>
 
-            {/* Card 3: About MindScope — storybook note from Khushi & Sheru */}
+                  {user.hasGoogleLinked ? (
+                    <div className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[#3b5723]">
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      <span>Connected</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={linkingGoogle}
+                      onClick={handleLinkGoogle}
+                      className="auth-google-button mt-3 min-h-[40px] cursor-pointer py-1.5 text-xs sm:text-sm"
+                    >
+                      {linkingGoogle ? (
+                        <>
+                          <LoaderCircle size={15} className="animate-spin text-[#5e6f49]" aria-hidden="true" />
+                          <span>Connecting…</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg aria-hidden="true" viewBox="0 0 48 48" className="h-4 w-4 shrink-0">
+                            <path fill="#4285F4" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.148 5.851l6.508 5.04C41.502 34.648 44 29.702 44 24c0-1.341-.138-2.65-.389-3.917Z" />
+                            <path fill="#34A853" d="M24 44c5.4 0 9.92-1.79 13.227-4.85l-6.508-5.04c-1.79 1.2-4.08 1.92-6.719 1.92-5.17 0-9.56-3.49-11.13-8.19l-6.69 5.16C9.44 39.6 16.2 44 24 44Z" />
+                            <path fill="#FBBC05" d="M12.87 27.84a12.08 12.08 0 0 1 0-7.68l-6.69-5.16a20 20 0 0 0 0 18l6.69-5.16Z" />
+                            <path fill="#EA4335" d="M24 12.08c2.94 0 5.58 1.01 7.66 3l5.73-5.73C33.92 6.02 29.4 4 24 4 16.2 4 9.44 8.4 6.18 15l6.69 5.16c1.57-4.7 5.96-8.08 11.13-8.08Z" />
+                          </svg>
+                          <span>Link Google</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
+
+            {/* Card 3: Compact About MindScope note from Khushi & Sheru */}
             <section
               aria-labelledby="settings-about-heading"
-              className="storybook-sheet relative overflow-hidden p-6 sm:p-8"
+              className="storybook-sheet relative overflow-hidden p-5 sm:p-6"
             >
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#eef4e5]/70 via-[#fbf8f1]/40 to-[#f7e7e1]/65"
               />
-              <SubtleLeafCorner className="absolute -bottom-3 -left-3 h-24 w-32 rotate-180 opacity-50" />
+              <SubtleLeafCorner className="absolute -bottom-3 -left-3 h-20 w-28 rotate-180 opacity-45" />
 
-              <div className="relative grid items-center gap-7 md:grid-cols-12">
-                <div className="order-2 md:order-1 md:col-span-7">
-                  <p className="font-handwritten text-xl text-[#5e6f49]">About MindScope</p>
+              <div className="relative grid items-center gap-4 sm:gap-6 md:grid-cols-12">
+                <div className="order-2 md:order-1 md:col-span-8">
+                  <p className="font-handwritten text-lg leading-none text-[#5e6f49]">About MindScope</p>
                   <h2
                     id="settings-about-heading"
-                    className="font-editorial mt-1 text-2xl leading-snug text-[#2c251f] sm:text-[26px]"
+                    className="font-editorial mt-1 text-xl leading-snug text-[#2c251f] sm:text-[22px]"
                   >
                     A little note from Khushi 🌿
                   </h2>
 
-                  <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#4b4139]">
-                    <p>
-                      “Hi! I’m Khushi, and this is my little corner of the internet.
-                    </p>
-                    <p>
-                      MindScope was created to give you a gentle space to pause, understand your thoughts and reflect on how you feel.
-                    </p>
-                    <p>
-                      With my little companion Sheru by my side, I’m here to listen, encourage reflection and remind you that it’s okay to take things one day at a time.
-                    </p>
-                    <p>
-                      You don’t have to have everything figured out. This is a space to simply be yourself.
-                    </p>
-                    <p className="font-medium text-[#3b332c]">
-                      I’m glad you’re here. 💛”
-                    </p>
-                  </div>
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#4b4139]">
+                    “MindScope is a gentle space to pause, reflect, and take things one day at a time. With Sheru by my side, I’m here to listen—no need to have it all figured out. I’m glad you’re here. 💛”
+                  </p>
                 </div>
 
-                <div className="order-1 flex justify-center md:order-2 md:col-span-5">
+                <div className="order-1 flex justify-center md:order-2 md:col-span-4">
                   {!artworkFailed ? (
-                    <div className="flex w-full max-w-[230px] items-center justify-center bg-transparent p-2">
+                    <div className="flex w-full max-w-[160px] items-center justify-center bg-transparent p-1">
                       <img
                         src="/khushi-and-puppy.png"
                         alt="Khushi sitting peacefully with her puppy Sheru"
                         referrerPolicy="no-referrer"
                         onError={() => setArtworkFailed(true)}
-                        className="h-auto w-full object-contain drop-shadow-[0_8px_16px_rgba(74,60,48,0.1)]"
+                        className="h-auto w-full object-contain drop-shadow-[0_6px_14px_rgba(74,60,48,0.1)]"
                       />
                     </div>
                   ) : (
-                    <div className="flex h-40 w-full max-w-[230px] items-center justify-center rounded-2xl bg-[#fffdf8]/65 text-[#5e6f49]">
-                      <Leaf size={36} strokeWidth={1.4} aria-hidden="true" />
+                    <div className="flex h-28 w-28 items-center justify-center text-[#5e6f49]">
+                      <Leaf size={32} strokeWidth={1.4} aria-hidden="true" />
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Contact section */}
-              <div className="relative mt-7 border-t border-[#72604f]/15 pt-5">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h3 className="font-editorial text-lg text-[#2c251f]">
-                      Have a question or feedback?
-                    </h3>
-                    <p className="mt-0.5 text-sm text-[#6b5d54]">
-                      For enquiries, suggestions or general support, contact us at:
-                    </p>
-                  </div>
-                  <a
-                    href="mailto:officialdispute@gmail.com"
-                    className="inline-flex min-h-[40px] w-fit items-center gap-2 rounded-xl border border-[#5e6f49]/25 bg-[#fbf9f4]/90 px-4 py-2 text-sm font-semibold text-[#41532f] transition-colors hover:bg-[#e7eedb]"
-                  >
-                    <Mail size={15} aria-hidden="true" />
-                    <span>officialdispute@gmail.com</span>
-                  </a>
-                </div>
+              {/* Compact contact row */}
+              <div className="relative mt-4 flex flex-col gap-2 border-t border-[#72604f]/15 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-[#6b5d54] sm:text-sm">
+                  <span className="font-semibold text-[#3b332c]">Questions or feedback?</span> Reach out anytime.
+                </p>
+                <a
+                  href="mailto:officialdispute@gmail.com"
+                  className="inline-flex min-h-[36px] w-fit items-center gap-1.5 rounded-xl border border-[#5e6f49]/25 bg-[#fbf9f4]/90 px-3.5 py-1.5 text-xs font-semibold text-[#41532f] transition-colors hover:bg-[#e7eedb] sm:text-sm"
+                >
+                  <Mail size={14} aria-hidden="true" />
+                  <span>officialdispute@gmail.com</span>
+                </a>
               </div>
             </section>
 
             {/* Quiet sign-out footer */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
               <button
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="auth-text-button inline-flex cursor-pointer items-center gap-2"
+                className="auth-text-button inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 py-1"
               >
                 {signingOut ? (
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <LogOut size={16} aria-hidden="true" />
+                  <LogOut size={15} aria-hidden="true" />
                 )}
                 <span>{signingOut ? 'Logging out…' : 'Log out'}</span>
               </button>
