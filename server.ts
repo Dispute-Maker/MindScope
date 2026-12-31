@@ -8,6 +8,7 @@ import { GoogleGenAI } from '@google/genai';
 import {
   authUserId,
   closeAuthConnections,
+  getAuthConfigurationIssues,
   getAuthDatabase,
   loadAuthSession,
   registerAuthRoutes,
@@ -348,7 +349,7 @@ function isPrivateOrLocalHost(hostname: string): boolean {
 }
 
 /**
- * Validates server-configured n8n HTTPS webhook destinations.
+ * Validates server-configured Activepieces HTTPS webhook destinations.
  * Strictly requires HTTPS, rejects embedded credentials, rejects private/local/IP targets,
  * and ensures a valid public domain name.
  */
@@ -372,24 +373,44 @@ function validateHttpsWebhookUrl(rawUrl: string | undefined): string | null {
   return parsed.toString();
 }
 
-const VALIDATED_ASSESSMENT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_WEBHOOK_URL);
-const VALIDATED_CHAT_WEBHOOK_URL = validateHttpsWebhookUrl(process.env.N8N_CHAT_WEBHOOK_URL);
+function getAssessmentWebhookUrl(): string | null {
+  return validateHttpsWebhookUrl(process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL);
+}
+
+function getChatWebhookUrl(): string | null {
+  return validateHttpsWebhookUrl(process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL);
+}
+
+function buildActivepiecesHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/plain, */*',
+  };
+  const sharedSecret = process.env.ACTIVEPIECES_WEBHOOK_SECRET?.trim();
+  if (sharedSecret) {
+    headers['X-MindScope-Webhook-Secret'] = sharedSecret;
+  }
+  return headers;
+}
 
 function logStartupConfiguration(): void {
   const warnings: string[] = [];
 
-  if (!VALIDATED_ASSESSMENT_WEBHOOK_URL) {
+  for (const authIssue of getAuthConfigurationIssues()) {
+    warnings.push(`${authIssue}; account sign-in, chat, and saved reports will return 503 until configured.`);
+  }
+  if (!getAssessmentWebhookUrl()) {
     warnings.push(
-      process.env.N8N_WEBHOOK_URL
-        ? 'N8N_WEBHOOK_URL is invalid (must be a public HTTPS URL); wellness report delivery is disabled.'
-        : 'N8N_WEBHOOK_URL is not set; wellness report delivery will return 503 until configured.'
+      process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL
+        ? 'ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL is invalid (must be a public HTTPS URL); email delivery is disabled while on-page reports remain available.'
+        : 'ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL is not set; assessments will save to MongoDB and show on-page reports without email delivery.'
     );
   }
-  if (!VALIDATED_CHAT_WEBHOOK_URL) {
+  if (!getChatWebhookUrl()) {
     warnings.push(
-      process.env.N8N_CHAT_WEBHOOK_URL
-        ? 'N8N_CHAT_WEBHOOK_URL is invalid (must be a public HTTPS URL); companion chat is disabled.'
-        : 'N8N_CHAT_WEBHOOK_URL is not set; companion chat will return 503 until configured.'
+      process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL
+        ? 'ACTIVEPIECES_CHAT_WEBHOOK_URL is invalid (must be a public HTTPS URL); companion chat is disabled.'
+        : 'ACTIVEPIECES_CHAT_WEBHOOK_URL is not set; companion chat will return 503 until configured.'
     );
   }
   if (!ttsAi) {
@@ -406,7 +427,8 @@ function logStartupConfiguration(): void {
   }
 }
 
-function extractReplyFromObject(obj: Record<string, unknown>): string | null {
+function extractReplyFromObject(obj: Record<string, unknown>, depth = 0): string | null {
+  if (depth > 4) return null;
   const candidateKeys = ['output', 'text', 'response', 'message', 'reply', 'content', 'answer'];
   for (const key of candidateKeys) {
     const val = obj[key];
@@ -414,23 +436,24 @@ function extractReplyFromObject(obj: Record<string, unknown>): string | null {
       return val.trim();
     }
   }
-  if (obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)) {
-    return extractReplyFromObject(obj.data as Record<string, unknown>);
-  }
-  if (obj.json && typeof obj.json === 'object' && !Array.isArray(obj.json)) {
-    return extractReplyFromObject(obj.json as Record<string, unknown>);
+  for (const nestedKey of ['body', 'data', 'json']) {
+    const nested = obj[nestedKey];
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const found = extractReplyFromObject(nested as Record<string, unknown>, depth + 1);
+      if (found) return found;
+    }
   }
   return null;
 }
 
 /**
- * Parses standard n8n Chat Trigger responses across all response modes:
- * - Standard JSON object ({ output }, { text }, { response }, { message })
- * - JSON array wrapper ([{ output }])
+ * Parses Activepieces webhook responses across common return formats:
+ * - Standard JSON object ({ reply }, { output }, { text }, { response }, { message }, { body }, { data })
+ * - JSON array wrapper ([{ reply }] or [{ output }])
  * - Streaming NDJSON lines ({ type: "item", content: "..." })
  * - Plain text response (rejects raw HTML error pages)
  */
-function parseN8nChatResponseText(rawText: string): string | null {
+function parseActivepiecesChatResponseText(rawText: string): string | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
@@ -473,6 +496,8 @@ function parseN8nChatResponseText(rawText: string): string | null {
             chunks.push(obj.output);
           } else if (typeof obj.text === 'string') {
             chunks.push(obj.text);
+          } else if (typeof obj.reply === 'string') {
+            chunks.push(obj.reply);
           }
         } catch {
           // Ignore malformed partial chunk lines
@@ -776,7 +801,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const chatWebhookUrl = VALIDATED_CHAT_WEBHOOK_URL;
+    const chatWebhookUrl = getChatWebhookUrl();
     if (!chatWebhookUrl) {
       res.status(503).json({
         success: false,
@@ -790,24 +815,20 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const timeoutId = setTimeout(() => controller.abort(), 45_000);
 
     try {
-      const n8nResponse = await fetch(chatWebhookUrl, {
+      const chatResponse = await fetch(chatWebhookUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/plain, */*',
-        },
+        headers: buildActivepiecesHeaders(),
         body: JSON.stringify({
-          action: 'sendMessage',
-          sessionId: rawSessionId,
           chatInput: rawInput,
+          sessionId: rawSessionId,
         }),
         signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
 
-      const responseText = await n8nResponse.text();
-      if (n8nResponse.status === 429) {
+      const responseText = await chatResponse.text();
+      if (chatResponse.status === 429) {
         res.status(429).json({
           success: false,
           code: 'RATE_LIMITED',
@@ -817,8 +838,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         return;
       }
 
-      if (!n8nResponse.ok) {
-        console.error(`Companion chat upstream returned HTTP ${n8nResponse.status}`);
+      if (!chatResponse.ok) {
+        console.error(`Companion chat upstream returned HTTP ${chatResponse.status}`);
         res.status(502).json({
           success: false,
           code: 'UPSTREAM_ERROR',
@@ -828,7 +849,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         return;
       }
 
-      const reply = parseN8nChatResponseText(responseText);
+      const reply = parseActivepiecesChatResponseText(responseText);
       if (!reply) {
         console.error('Companion chat upstream returned an empty or unreadable payload');
         res.status(502).json({
@@ -1008,7 +1029,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         consentStatement:
           'User consented to processing their responses to generate and email a personalized non-diagnostic MindScope wellness reflection.',
       },
-      // Convenience top-level fields for common n8n field mappings
+      // Convenience top-level fields for Activepieces flow mappings
       name,
       email,
       consent,
@@ -1037,13 +1058,25 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       generatedReflection: reflection,
     };
 
+    const requestedRecordId =
+      typeof (req.body as Record<string, unknown>)?.existingRecordId === 'string'
+        ? ((req.body as Record<string, unknown>).existingRecordId as string).trim()
+        : '';
+
+    let savedRecordId = '';
     try {
-      await saveWellnessRecord(
-        await getAuthDatabase(),
-        authUserId(req),
-        answers,
-        reflection
-      );
+      const db = await getAuthDatabase();
+      const ownerId = authUserId(req);
+      if (requestedRecordId) {
+        const existingRecord = await findWellnessRecord(db, ownerId, requestedRecordId);
+        if (existingRecord) {
+          savedRecordId = existingRecord._id.toHexString();
+        }
+      }
+      if (!savedRecordId) {
+        const savedRecord = await saveWellnessRecord(db, ownerId, answers, reflection);
+        savedRecordId = savedRecord._id.toHexString();
+      }
     } catch {
       console.error('Account wellness record could not be saved');
       res.status(503).json({
@@ -1054,13 +1087,14 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const webhookUrl = VALIDATED_ASSESSMENT_WEBHOOK_URL;
+    const webhookUrl = getAssessmentWebhookUrl();
     if (!webhookUrl) {
-      res.status(503).json({
-        success: false,
-        code: 'SERVICE_UNAVAILABLE',
-        error:
-          'The report delivery service is temporarily unavailable right now. Your answers are safely kept on this page so you can try again later.',
+      res.status(200).json({
+        success: true,
+        recordId: savedRecordId,
+        deliveredToWebhook: false,
+        emailDeliveryStatus: 'not_configured',
+        reflection,
       });
       return;
     }
@@ -1071,11 +1105,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     try {
       const webhookResponse = await fetch(webhookUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/plain, */*',
-        },
-        body: JSON.stringify(payload),
+        headers: buildActivepiecesHeaders(),
+        body: JSON.stringify({ ...payload, recordId: savedRecordId }),
         signal: controller.signal,
       });
 
@@ -1092,22 +1123,24 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
 
       if (webhookResponse.status === 429) {
-        res.status(429).json({
-          success: false,
-          code: 'RATE_LIMITED',
-          error:
-            'The report delivery service is busy right now. Your answers are preserved — please wait a moment and try again.',
+        res.status(200).json({
+          success: true,
+          recordId: savedRecordId,
+          deliveredToWebhook: false,
+          emailDeliveryStatus: 'failed',
+          reflection,
         });
         return;
       }
 
       if (!webhookResponse.ok) {
         console.error(`Assessment upstream responded with HTTP ${webhookResponse.status}`);
-        res.status(502).json({
-          success: false,
-          code: 'UPSTREAM_ERROR',
-          error:
-            'We could not reach the report delivery service right now. Your answers are safely kept on this page so you can try again.',
+        res.status(200).json({
+          success: true,
+          recordId: savedRecordId,
+          deliveredToWebhook: false,
+          emailDeliveryStatus: 'failed',
+          reflection,
         });
         return;
       }
@@ -1133,6 +1166,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
       res.status(200).json({
         success: true,
+        recordId: savedRecordId,
         deliveredToWebhook: true,
         reflection,
         webhookResponse: safeWebhookMeta,
@@ -1143,12 +1177,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       console.error(
         `Assessment delivery request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
       );
-      res.status(isTimeout ? 504 : 502).json({
-        success: false,
-        code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
-        error: isTimeout
-          ? 'The report delivery service took a little too long to respond. Your answers are still here — please try submitting again.'
-          : 'We encountered a network interruption while sending your reflection. Your answers are preserved so you can retry safely.',
+      res.status(200).json({
+        success: true,
+        recordId: savedRecordId,
+        deliveredToWebhook: false,
+        emailDeliveryStatus: 'failed',
+        reflection,
       });
     }
   });

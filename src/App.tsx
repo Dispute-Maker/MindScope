@@ -24,9 +24,10 @@ import { useSlowBreathing } from './hooks/useSlowBreathing';
 import { useCompanionChat } from './hooks/useCompanionChat';
 import { useAnimationLifecycle } from './hooks/useMobileAnimationManager';
 import { useAdaptivePerformance } from './hooks/useAdaptivePerformance';
-import { authNoticeMessage, redirectToSignIn, RequireAuth, signInUrl, useAuth } from './auth/AuthContext';
+import { authNoticeMessage, redirectToSignIn, RequireAuth, useAuth } from './auth/AuthContext';
 import { AuthPage } from './components/auth/AuthPage';
 import { AccountPage } from './components/account/AccountPage';
+import { clearAssessmentDraft } from './lib/assessmentDraft';
 
 const WellnessAssessment = React.lazy(() =>
   import('./components/assessment/WellnessAssessment').then((m) => ({
@@ -55,7 +56,7 @@ function computeScrollZone(p: number): ScrollThoughtZone {
 }
 
 function MindScopeHome() {
-  const { user, status: authStatus, signOut } = useAuth();
+  const { user, status: authStatus, signOut, refresh: refreshAuth } = useAuth();
   const [accountNotice, setAccountNotice] = useState<string | null>(() =>
     authNoticeMessage(new URLSearchParams(window.location.search).get('authNotice'))
   );
@@ -87,13 +88,17 @@ function MindScopeHome() {
   // Single authoritative slow-breathing state at root — continues smoothly across scrolling
   const slowBreathing = useSlowBreathing(performanceBudget.breathingProgressStep);
   // Single authoritative MindScope Companion chat instance shared by both girl & navbar
-  const companionChat = useCompanionChat();
+  const companionChat = useCompanionChat(user?.id ?? null);
 
   useEffect(() => {
-    if (authStatus === 'ready' && !user && window.location.hash === '#scene-assessment') {
-      redirectToSignIn();
-    }
-  }, [authStatus, user]);
+    if (window.location.hash !== '#scene-assessment') return;
+    setIntroPhase(3);
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById('scene-assessment');
+      target?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const isBreathingOpen = slowBreathing.status !== 'idle';
 
@@ -363,19 +368,9 @@ function MindScopeHome() {
   }, [authStatus, openCompanionChat, user]);
 
   const handleOpenAssessment = useCallback(() => {
-    if (authStatus !== 'ready') {
-      if (authStatus === 'unavailable') {
-        setAccountNotice('Your account is temporarily unavailable. Please try again shortly.');
-      }
-      return;
-    }
-    if (!user) {
-      redirectToSignIn('/#scene-assessment');
-      return;
-    }
     window.history.replaceState(null, '', '/#scene-assessment');
     scrollToSection('scene-assessment');
-  }, [authStatus, scrollToSection, user]);
+  }, [scrollToSection]);
 
   const isMiniControllerEligible =
     slowBreathing.status === 'active' || slowBreathing.status === 'paused';
@@ -409,6 +404,7 @@ function MindScopeHome() {
     setAccountNotice(null);
     try {
       await signOut();
+      clearAssessmentDraft();
       companionChat.closeChat();
       companionChat.startNewConversation();
       setHasMountedChat(false);
@@ -452,7 +448,7 @@ function MindScopeHome() {
         }`}
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-2.5 py-1.5 sm:gap-3 sm:px-8 sm:py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2.5 py-1.5 sm:flex-nowrap sm:gap-3 sm:px-8 sm:py-3">
           {/* Left Zone: Single MindScope home button */}
           <div className="flex shrink-0 items-center justify-start">
             <a
@@ -489,10 +485,10 @@ function MindScopeHome() {
             </a>
           </div>
 
-          {/* Right Zone: Chat button positioned right beside Reflect */}
+          {/* Right Zone: Chat, Reflect, and account navigation */}
           <nav
             aria-label="Main navigation"
-            className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-3.5"
+            className="flex shrink-0 flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:gap-3"
           >
             <button
               type="button"
@@ -515,16 +511,16 @@ function MindScopeHome() {
             <button
               type="button"
               onClick={handleOpenAssessment}
-              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[32px] shrink-0 gap-1 px-2.5 py-1 text-[11px] font-medium sm:min-h-[42px] sm:gap-1.5 sm:px-5 sm:py-2 sm:text-sm"
+              className="btn-storybook btn-storybook-sage btn-shape-b min-h-[32px] shrink-0 gap-1 px-2 py-1 text-[11px] font-medium sm:min-h-[42px] sm:gap-1.5 sm:px-5 sm:py-2 sm:text-sm"
             >
               <Brain className="h-3 w-3 shrink-0 opacity-90 sm:h-3.5 sm:w-3.5" strokeWidth={1.65} aria-hidden="true" />
               <span>Reflect</span>
             </button>
             {user ? (
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                 <a
                   href="/profile"
-                  className="max-w-[76px] truncate text-[10px] font-semibold text-[#4d5f39] hover:underline sm:max-w-[140px] sm:text-sm"
+                  className="max-w-[72px] truncate text-[10.5px] font-semibold text-[#4d5f39] hover:underline sm:max-w-[140px] sm:text-sm"
                   aria-label={`Profile for ${user.name}`}
                   title={user.email}
                 >
@@ -533,22 +529,26 @@ function MindScopeHome() {
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-2 text-[10px] sm:min-h-[38px] sm:px-3 sm:text-xs"
+                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-2 text-[10.5px] sm:min-h-[38px] sm:px-3 sm:text-xs"
                 >
                   Sign out
                 </button>
               </div>
-            ) : authStatus === 'unavailable' ? (
-              <span className="max-w-[92px] text-right text-[9px] leading-tight text-[#80514c] sm:max-w-none sm:text-xs">
-                Account unavailable
-              </span>
             ) : (
-              <a
-                href="/signin"
-                className="btn-storybook btn-storybook-brand btn-shape-a min-h-[30px] shrink-0 px-2 text-[10px] sm:min-h-[38px] sm:px-3 sm:text-xs"
-              >
-                Sign in
-              </a>
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                <a
+                  href="/signin"
+                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-1.5 text-[10.5px] font-medium sm:min-h-[38px] sm:px-3 sm:text-xs"
+                >
+                  Sign in
+                </a>
+                <a
+                  href="/signup"
+                  className="btn-storybook btn-storybook-brand btn-shape-a min-h-[30px] shrink-0 px-1.5 text-[10.5px] font-medium sm:min-h-[38px] sm:px-3 sm:text-xs"
+                >
+                  Sign up
+                </a>
+              </div>
             )}
           </nav>
         </div>
@@ -564,9 +564,21 @@ function MindScopeHome() {
         {accountNotice && (
           <p
             role="status"
-            className="mx-auto max-w-6xl px-4 pb-2 text-center text-xs text-[#754845] sm:text-sm"
+            className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 pb-2 text-center text-xs text-[#754845] sm:text-sm"
           >
-            {accountNotice}
+            <span>{accountNotice}</span>
+            {authStatus === 'unavailable' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountNotice(null);
+                  void refreshAuth();
+                }}
+                className="font-semibold underline underline-offset-2 hover:text-[#4d5f39]"
+              >
+                Try again
+              </button>
+            )}
           </p>
         )}
       </header>
@@ -689,40 +701,15 @@ function MindScopeHome() {
 
           <div className="mx-auto grid w-full max-w-6xl items-start lg:grid-cols-12">
             <div className="pointer-events-auto min-w-0 lg:col-span-8">
-              {user ? (
-                <Suspense
-                  fallback={
-                    <div className="storybook-sheet flex min-h-[380px] items-center justify-center p-6 text-sm text-[#6b5d54] sm:min-h-[420px]">
-                      Opening your reflection space…
-                    </div>
-                  }
-                >
-                  <WellnessAssessment />
-                </Suspense>
-              ) : authStatus === 'unavailable' ? (
-                <div className="storybook-sheet p-6 text-center text-sm text-[#754845]" role="status">
-                  Sign-in is temporarily unavailable. Your personal reflections remain protected.
-                </div>
-              ) : authStatus === 'loading' ? (
-                <div className="storybook-sheet p-6 text-center text-sm text-[#6b5d54]" role="status">
-                  Checking your account…
-                </div>
-              ) : (
-                <div className="storybook-sheet p-6 text-center sm:p-8">
-                  <h2 className="font-editorial text-xl text-[#332b25]">
-                    A private space for your reflections
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-[#6b5d54]">
-                    Sign in to create and revisit your personal assessments and on-page reports.
-                  </p>
-                  <a
-                    href={signInUrl('/#scene-assessment')}
-                    className="auth-primary-button mt-5 inline-flex"
-                  >
-                    Sign in to reflect
-                  </a>
-                </div>
-              )}
+              <Suspense
+                fallback={
+                  <div className="storybook-sheet flex min-h-[380px] items-center justify-center p-6 text-sm text-[#6b5d54] sm:min-h-[420px]">
+                    Opening your reflection space…
+                  </div>
+                }
+              >
+                <WellnessAssessment />
+              </Suspense>
             </div>
             {/* Preserves space for the right-side countryside scene beside the questionnaire */}
             <div className="hidden lg:col-span-4 lg:block" aria-hidden="true" />

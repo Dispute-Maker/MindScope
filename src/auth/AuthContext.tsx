@@ -180,7 +180,7 @@ export function useAuth(): AuthContextValue {
 }
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, status } = useAuth();
+  const { user, status, refresh } = useAuth();
 
   useEffect(() => {
     if (status !== 'ready' || user) return;
@@ -190,10 +190,20 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (status === 'unavailable') {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-6 text-center">
-        <p role="status" className="storybook-sheet p-8 text-[#5c5047]">
-          Sign-in is temporarily unavailable. Your session has not been changed. Please try again
-          shortly.
-        </p>
+        <div role="status" className="storybook-sheet p-8 text-[#5c5047]">
+          <p>
+            Sign-in is temporarily unavailable. Your session has not been changed. Please try again
+            shortly.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onClick={() => void refresh()} className="auth-primary-button">
+              Try again
+            </button>
+            <a href="/" className="auth-secondary-button">
+              MindScope home
+            </a>
+          </div>
+        </div>
       </main>
     );
   }

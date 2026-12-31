@@ -17,17 +17,26 @@ import {
   type SafetyOptionValue,
   type ScaleQuestionId,
 } from '../../lib/assessmentData';
+import {
+  clearAssessmentDraft,
+  loadAssessmentDraft,
+  saveAssessmentDraft,
+} from '../../lib/assessmentDraft';
 import { CrisisSupportNotice } from './CrisisSupportNotice';
 import { SketchCornerSprig, SketchDivider, SketchFrame } from '../ui/ScribbleChrome';
 import { redirectToSignIn, useAuth } from '../../auth/AuthContext';
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
-type EmailDeliveryStatus = 'sent' | 'pending' | 'failed';
+type EmailDeliveryStatus = 'sent' | 'pending' | 'not_configured' | 'failed';
 
 function resolveEmailDeliveryStatus(data: {
   deliveredToWebhook?: unknown;
+  emailDeliveryStatus?: unknown;
   webhookResponse?: unknown;
 }): EmailDeliveryStatus {
+  if (data.emailDeliveryStatus === 'not_configured') {
+    return 'not_configured';
+  }
   if (data.deliveredToWebhook !== true) {
     return 'failed';
   }
@@ -64,19 +73,32 @@ const OPTION_SHAPE_CLASSES = [
 ] as const;
 
 export const WellnessAssessment: React.FC = React.memo(() => {
-  const { user } = useAuth();
+  const { user, status: authStatus, refresh: refreshAuth } = useAuth();
+  const initialDraftRef = useRef<ReturnType<typeof loadAssessmentDraft> | undefined>(undefined);
+  if (initialDraftRef.current === undefined) {
+    initialDraftRef.current = loadAssessmentDraft();
+  }
+  const initialDraft = initialDraftRef.current;
+
   // Steps 0..11 = 11 questions + 1 dedicated safety check-in; Step 12 = Name, Email & Consent
   const totalSteps = ASSESSMENT_QUESTIONS.length + 1;
-  const [stepIndex, setStepIndex] = useState(0);
-  const [answers, setAnswers] = useState<AssessmentAnswers>(INITIAL_ANSWERS);
-  const [name, setName] = useState(user?.name ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
-  const [consent, setConsent] = useState(false);
+  const [stepIndex, setStepIndex] = useState(initialDraft?.stepIndex ?? 0);
+  const [answers, setAnswers] = useState<AssessmentAnswers>(
+    initialDraft?.answers ?? INITIAL_ANSWERS
+  );
+  const [name, setName] = useState(initialDraft?.name || user?.name || '');
+  const [email, setEmail] = useState(initialDraft?.email || user?.email || '');
+  const [consent, setConsent] = useState(initialDraft?.consent ?? false);
+  const [restoredAfterAuth, setRestoredAfterAuth] = useState(
+    Boolean(initialDraft?.awaitingAuthSubmit)
+  );
+  const [authUnavailableNotice, setAuthUnavailableNotice] = useState(false);
 
   const [validationError, setValidationError] = useState('');
   const [submissionStatus, setSubmissionStatus] = useState<SubmissionStatus>('idle');
   const [submissionError, setSubmissionError] = useState('');
   const [reflectionSummary, setReflectionSummary] = useState<ReflectionReportSummary | null>(null);
+  const [savedRecordId, setSavedRecordId] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState('');
   const [emailDeliveryStatus, setEmailDeliveryStatus] = useState<EmailDeliveryStatus>('pending');
   const [isRetryingEmail, setIsRetryingEmail] = useState(false);
@@ -88,9 +110,29 @@ export const WellnessAssessment: React.FC = React.memo(() => {
 
   useEffect(() => {
     if (!user) return;
-    setName(user.name);
-    setEmail(user.email);
+    setName((prev) => (prev.trim() ? prev : user.name));
+    setEmail((prev) => (prev.trim() ? prev : user.email));
+    setAuthUnavailableNotice(false);
   }, [user]);
+
+  useEffect(() => {
+    if (authStatus === 'ready') {
+      setAuthUnavailableNotice(false);
+    }
+  }, [authStatus]);
+
+  // Continuously preserve in-progress answers so navigating to Sign In / Sign Up never loses them
+  useEffect(() => {
+    if (submissionStatus === 'success') return;
+    saveAssessmentDraft({
+      stepIndex,
+      answers,
+      name,
+      email,
+      consent,
+      awaitingAuthSubmit: Boolean(!user && restoredAfterAuth),
+    });
+  }, [stepIndex, answers, name, email, consent, submissionStatus, user, restoredAfterAuth]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -186,6 +228,31 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       return;
     }
 
+    // Require sign-in ONLY when submitting the completed assessment
+    if (!user) {
+      saveAssessmentDraft({
+        stepIndex: ASSESSMENT_QUESTIONS.length,
+        answers,
+        name,
+        email,
+        consent,
+        awaitingAuthSubmit: true,
+      });
+      setRestoredAfterAuth(true);
+      setValidationError('');
+      if (authStatus === 'unavailable') {
+        setAuthUnavailableNotice(true);
+        return;
+      }
+      if (authStatus === 'loading') {
+        setValidationError('Checking your account status — please click again in a moment.');
+        return;
+      }
+      redirectToSignIn('/#scene-assessment');
+      return;
+    }
+
+    setAuthUnavailableNotice(false);
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
 
@@ -236,6 +303,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     try {
       const response = await fetch('/api/assessment', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -245,12 +313,21 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           email: trimmedEmail,
           consent,
           answers,
+          ...(isEmailRetry && savedRecordId ? { existingRecordId: savedRecordId } : {}),
         }),
         signal: controller.signal,
       });
 
       if (response.status === 401) {
-        redirectToSignIn();
+        saveAssessmentDraft({
+          stepIndex: ASSESSMENT_QUESTIONS.length,
+          answers,
+          name,
+          email,
+          consent,
+          awaitingAuthSubmit: true,
+        });
+        redirectToSignIn('/#scene-assessment');
         return;
       }
 
@@ -272,6 +349,11 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         return;
       }
 
+      if (typeof data.recordId === 'string' && data.recordId) {
+        setSavedRecordId(data.recordId);
+      }
+      clearAssessmentDraft();
+      setRestoredAfterAuth(false);
       setReflectionSummary(data.reflection || null);
       setSubmittedEmail(trimmedEmail);
       setEmailDeliveryStatus(resolveEmailDeliveryStatus(data));
@@ -318,14 +400,18 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       abortRef.current = null;
     }
     submittingRef.current = false;
+    clearAssessmentDraft();
     setAnswers(INITIAL_ANSWERS);
-    setName('');
-    setEmail('');
+    setName(user?.name ?? '');
+    setEmail(user?.email ?? '');
     setConsent(false);
+    setRestoredAfterAuth(false);
+    setAuthUnavailableNotice(false);
     setStepIndex(0);
     setValidationError('');
     setSubmissionError('');
     setReflectionSummary(null);
+    setSavedRecordId(null);
     setSubmittedEmail('');
     setEmailDeliveryStatus('pending');
     setIsRetryingEmail(false);
@@ -391,14 +477,14 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             </article>
           </div>
 
-          {/* Dedicated Personal Report Email Notification — strictly reflects actual delivery status */}
+          {/* Dedicated Personal Report Notification — strictly reflects actual delivery status */}
           <div
             role="status"
             aria-live="polite"
             className={`relative mt-2.5 overflow-hidden rounded-[18px_12px_20px_14px/13px_18px_12px_16px] border-[1.6px] px-3 py-2.5 sm:mt-3 sm:px-4 sm:py-3 ${
               emailDeliveryStatus === 'sent'
                 ? 'border-[#4d6338]/50 bg-gradient-to-br from-[#e6f0da] via-[#eef5e6] to-[#faf5e8] shadow-[3px_4px_0_rgba(77,99,56,0.18),0_10px_22px_-12px_rgba(62,80,45,0.26)]'
-                : emailDeliveryStatus === 'pending'
+                : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
                   ? 'border-[#706052]/38 bg-gradient-to-br from-[#f6efe2] to-[#fbf7ef] shadow-[2.5px_3.5px_0_rgba(86,71,58,0.13)]'
                   : 'border-[#9c5b57]/50 bg-gradient-to-br from-[#faeae6] to-[#fdf4f1] shadow-[2.5px_3.5px_0_rgba(156,91,87,0.16)]'
             }`}
@@ -408,7 +494,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
               strokeColor={
                 emailDeliveryStatus === 'sent'
                   ? 'rgba(77, 99, 56, 0.34)'
-                  : emailDeliveryStatus === 'pending'
+                  : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
                     ? 'rgba(112, 96, 82, 0.28)'
                     : 'rgba(156, 91, 87, 0.38)'
               }
@@ -425,7 +511,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 className={`mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-[11px_8px_12px_9px/9px_11px_8px_10px] border-[1.5px] sm:flex ${
                   emailDeliveryStatus === 'sent'
                     ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5] shadow-[2px_2.5px_0_rgba(63,83,44,0.28)]'
-                    : emailDeliveryStatus === 'pending'
+                    : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
                       ? 'border-[#706052]/35 bg-[#fdfbf6] text-[#6a5c50] shadow-[1.5px_2px_0_rgba(86,71,58,0.12)]'
                       : 'border-[#8a4c48] bg-[#9c5b57] text-[#fdf8f6] shadow-[2px_2.5px_0_rgba(138,76,72,0.25)]'
                 }`}
@@ -443,7 +529,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                   className={`font-editorial flex items-center gap-1.5 text-[14px] font-medium leading-snug tracking-[-0.01em] sm:block sm:text-[15px] ${
                     emailDeliveryStatus === 'sent'
                       ? 'text-[#253419]'
-                      : emailDeliveryStatus === 'pending'
+                      : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
                         ? 'text-[#3a312a]'
                         : 'text-[#6c3330]'
                   }`}
@@ -452,7 +538,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[7px_5px_8px_6px/6px_7px_5px_6px] border-[1.3px] sm:hidden ${
                       emailDeliveryStatus === 'sent'
                         ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5]'
-                        : emailDeliveryStatus === 'pending'
+                        : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
                           ? 'border-[#706052]/35 bg-[#fdfbf6] text-[#6a5c50]'
                           : 'border-[#8a4c48] bg-[#9c5b57] text-[#fdf8f6]'
                     }`}
@@ -469,7 +555,9 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                       ? 'Check your mail'
                       : emailDeliveryStatus === 'pending'
                         ? 'Preparing your personal report'
-                        : 'Unable to confirm email delivery'}
+                        : emailDeliveryStatus === 'not_configured'
+                          ? 'Saved to your account'
+                          : 'Unable to confirm email delivery'}
                   </span>
                 </h3>
 
@@ -478,10 +566,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                     ? "We've sent your personalized wellness report to your registered email address. Take a moment to read it for more insights and gentle self-care suggestions. 🌿"
                     : emailDeliveryStatus === 'pending'
                       ? 'Your personalized wellness report is currently being prepared and will arrive in your inbox shortly.'
-                      : "Your on-site summary is ready above, though we couldn't confirm that the full report email was sent. Please try submitting again shortly."}
+                      : emailDeliveryStatus === 'not_configured'
+                        ? 'Your assessment and personalized report are saved safely in your account. You can read the full report anytime under Saved Reports. Email delivery is not configured yet.'
+                        : "Your assessment and personalized report are saved in your account, though we couldn't confirm that the email was sent. You can view your full report anytime or retry email delivery below."}
                 </p>
 
-                {registeredEmail && (
+                {registeredEmail && emailDeliveryStatus !== 'not_configured' && (
                   <p className="mt-1.5 inline-flex max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 rounded-[9px_6px_10px_7px/7px_9px_6px_8px] border border-[#5e6f49]/30 bg-[#fbfaf5]/88 px-2 py-0.5 text-[10.5px] font-medium text-[#465635] shadow-[1px_1.5px_0_rgba(77,99,56,0.1)] sm:mt-1.5 sm:flex-nowrap sm:items-center sm:gap-1.5 sm:px-2 sm:py-0.5 sm:text-[11px]">
                     <span className="shrink-0 opacity-80">
                       {emailDeliveryStatus === 'sent'
@@ -518,7 +608,19 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             </div>
           </div>
 
-          <div className="mt-3 flex justify-center sm:mt-3.5">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:mt-3.5 sm:gap-2.5">
+            <a
+              href="/reports"
+              className="btn-storybook btn-storybook-sage btn-shape-a min-h-[34px] gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:min-h-[36px] sm:px-4 sm:py-1.5 sm:text-[13px]"
+            >
+              View saved reports
+            </a>
+            <a
+              href="/assessments"
+              className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[34px] gap-1.5 px-3 py-1.5 text-xs font-medium sm:min-h-[36px] sm:px-3.5 sm:py-1.5 sm:text-[13px]"
+            >
+              View reflections
+            </a>
             <button
               type="button"
               onClick={handleReset}
@@ -850,6 +952,37 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 </label>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Welcome back banner when returning from Sign In / Sign Up with restored answers */}
+        {isDetailsStep && user && restoredAfterAuth && submissionStatus === 'idle' && (
+          <div
+            role="status"
+            className="storybook-card storybook-card-sage storybook-card-a mt-3 px-3 py-2 text-xs text-[#2f3b24] sm:mt-3.5 sm:px-3.5 sm:text-[12.5px]"
+          >
+            Welcome back — your answers are intact and ready to submit.
+            {!consent ? ' Check the consent box above and click Receive my reflection.' : ''}
+          </div>
+        )}
+
+        {/* Preserve answers notice when sign-in service is temporarily unavailable */}
+        {authUnavailableNotice && (
+          <div
+            role="alert"
+            className="storybook-card storybook-card-rose storybook-card-b mt-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs text-[#783f3b] sm:mt-3.5 sm:px-3.5 sm:text-[12.5px]"
+          >
+            <span>
+              Your answers are safely saved on this page. Sign-in is temporarily unavailable —
+              please try again shortly.
+            </span>
+            <button
+              type="button"
+              onClick={() => void refreshAuth()}
+              className="shrink-0 font-semibold text-[#4d5f39] underline underline-offset-2 hover:text-[#2f3b24]"
+            >
+              Try again
+            </button>
           </div>
         )}
 

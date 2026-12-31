@@ -16,6 +16,11 @@ interface ApiResult {
   code?: string;
   notice?: string;
   pending?: boolean;
+  recordId?: string;
+  reply?: string;
+  deliveredToWebhook?: boolean;
+  emailDeliveryStatus?: string;
+  reflection?: Record<string, unknown>;
   assessments?: { id: string; createdAt: string; answers: Record<string, unknown> }[];
   reports?: { id: string; createdAt: string; reflection: Record<string, unknown> }[];
 }
@@ -97,8 +102,6 @@ async function finishGoogle(
 
 before(async () => {
   process.env.NODE_ENV = 'test';
-  nock.disableNetConnect();
-  nock.enableNetConnect('127.0.0.1');
   process.env.MONGODB_DB = 'mindscope_auth_test';
   process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/mindscope_auth_test';
   process.env.SESSION_SECRET = 'local-integration-test-secret-with-32-bytes';
@@ -107,6 +110,8 @@ before(async () => {
   process.env.GOOGLE_CALLBACK_URL = 'http://localhost:3018/api/auth/google/callback';
 
   mongo = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
+  nock.disableNetConnect();
+  nock.enableNetConnect('127.0.0.1');
   const app = await createApp({ serveFrontend: false });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -395,8 +400,12 @@ test('email auth, session persistence, outage recovery, and Google account flows
       cookie: ownerA.cookie,
       body: submission,
     });
-    assert.equal(created.response.status, 503);
-    assert.equal(created.body.code, 'SERVICE_UNAVAILABLE');
+    assert.equal(created.response.status, 200);
+    assert.equal(created.body.success, true);
+    assert.equal(created.body.deliveredToWebhook, false);
+    assert.equal(created.body.emailDeliveryStatus, 'not_configured');
+    assert.ok(created.body.reflection);
+    assert.ok(created.body.recordId);
 
     const ownAssessments = await request('/api/assessments', { cookie: ownerA.cookie });
     const ownReports = await request('/api/reports', { cookie: ownerA.cookie });
@@ -406,6 +415,7 @@ test('email auth, session persistence, outage recovery, and Google account flows
     assert.equal(ownReports.body.reports?.length, 1);
     const recordId = ownReports.body.reports?.[0]?.id;
     assert.ok(recordId);
+    assert.equal(recordId, created.body.recordId);
     assert.equal(ownAssessments.body.assessments?.[0]?.id, recordId);
 
     const otherAssessments = await request('/api/assessments', { cookie: ownerB.cookie });
@@ -420,6 +430,142 @@ test('email auth, session persistence, outage recovery, and Google account flows
       (await request(`/api/reports/${recordId}`, { cookie: ownerB.cookie })).response.status,
       404
     );
+
+    // Activepieces webhook integration (intercepted locally for hooks.example.test only)
+    process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL = 'https://hooks.example.test/assessment';
+    process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL = 'https://hooks.example.test/chat';
+    process.env.ACTIVEPIECES_WEBHOOK_SECRET = 'test-shared-secret';
+    const originalFetch = globalThis.fetch;
+    let assessmentCalls = 0;
+    let chatCalls = 0;
+    const seenChatBodies: Array<Record<string, unknown>> = [];
+    let chatMode: 'output' | 'rate_limit' | 'error' | 'empty' | 'timeout' = 'output';
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'https://hooks.example.test/assessment') {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get('x-mindscope-webhook-secret'), 'test-shared-secret');
+        assessmentCalls += 1;
+        return new Response(JSON.stringify({ status: 'sent', emailSent: true, success: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === 'https://hooks.example.test/chat') {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get('x-mindscope-webhook-secret'), 'test-shared-secret');
+        chatCalls += 1;
+        const parsedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        seenChatBodies.push(parsedBody);
+        if (chatMode === 'rate_limit') {
+          return new Response('Too many requests', { status: 429 });
+        }
+        if (chatMode === 'error') {
+          return new Response('Upstream error', { status: 500 });
+        }
+        if (chatMode === 'empty') {
+          return new Response(JSON.stringify({ output: '   ' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (chatMode === 'timeout') {
+          const abortErr = new Error('Timed out');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
+        return new Response(JSON.stringify({ output: `Reply #${chatCalls} from Activepieces!` }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    };
+    try {
+      const retried = await request('/api/assessment', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { ...submission, existingRecordId: recordId },
+      });
+      assert.equal(retried.response.status, 200);
+      assert.equal(retried.body.success, true);
+      assert.equal(retried.body.deliveredToWebhook, true);
+      assert.equal(retried.body.recordId, recordId);
+      assert.equal(assessmentCalls, 1);
+
+      // Retrying with existingRecordId does not duplicate MongoDB records
+      const afterRetry = await request('/api/reports', { cookie: ownerA.cookie });
+      assert.equal(afterRetry.body.reports?.length, 1);
+
+      const chatResult = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Hi there' },
+      });
+      assert.equal(chatResult.response.status, 200);
+      assert.equal(chatResult.body.success, true);
+      assert.equal(chatResult.body.reply, 'Reply #1 from Activepieces!');
+      assert.deepEqual(seenChatBodies[0], {
+        chatInput: 'Hi there',
+        sessionId: 'session_owner_a',
+      });
+
+      const chatFollowUp = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Second message' },
+      });
+      assert.equal(chatFollowUp.response.status, 200);
+      assert.equal(chatFollowUp.body.reply, 'Reply #2 from Activepieces!');
+      assert.deepEqual(seenChatBodies[1], {
+        chatInput: 'Second message',
+        sessionId: 'session_owner_a',
+      });
+
+      chatMode = 'rate_limit';
+      const rateLimited = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Rate limit check' },
+      });
+      assert.equal(rateLimited.response.status, 429);
+      assert.equal(rateLimited.body.code, 'RATE_LIMITED');
+      assert.equal(JSON.stringify(rateLimited.body).includes('hooks.example.test'), false);
+
+      chatMode = 'error';
+      const upstreamError = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Error check' },
+      });
+      assert.equal(upstreamError.response.status, 502);
+      assert.equal(upstreamError.body.code, 'UPSTREAM_ERROR');
+      assert.equal(JSON.stringify(upstreamError.body).includes('hooks.example.test'), false);
+
+      chatMode = 'empty';
+      const emptyReply = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Empty check' },
+      });
+      assert.equal(emptyReply.response.status, 502);
+      assert.equal(emptyReply.body.code, 'EMPTY_REPLY');
+
+      chatMode = 'timeout';
+      const timedOut = await request('/api/chat', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: { sessionId: 'session_owner_a', chatInput: 'Timeout check' },
+      });
+      assert.equal(timedOut.response.status, 504);
+      assert.equal(timedOut.body.code, 'TIMEOUT');
+      assert.equal(chatCalls, 6);
+    } finally {
+      globalThis.fetch = originalFetch;
+      delete process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL;
+      delete process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL;
+      delete process.env.ACTIVEPIECES_WEBHOOK_SECRET;
+    }
 
     await request('/api/auth/logout', {
       method: 'POST',

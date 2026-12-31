@@ -87,7 +87,7 @@ export interface CompanionChatController {
  * history across close/reopen cycles and guards every async update against
  * race conditions via monotonic request tokens + session ID checks.
  */
-export function useCompanionChat(): CompanionChatController {
+export function useCompanionChat(userId?: string | null): CompanionChatController {
   const [isOpen, setIsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string>(() => createSessionId());
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createWelcomeMessage()]);
@@ -96,6 +96,7 @@ export function useCompanionChat(): CompanionChatController {
   const [connectionState, setConnectionState] = useState<ChatConnectionState>('unknown');
 
   const sessionIdRef = useRef(sessionId);
+  const ownerUserIdRef = useRef<string | null>(userId ?? null);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -176,6 +177,7 @@ export function useCompanionChat(): CompanionChatController {
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -324,6 +326,17 @@ export function useCompanionChat(): CompanionChatController {
     setErrorMessage(null);
     setConnectionState('unknown');
   }, []);
+
+  useEffect(() => {
+    const normalizedUserId = userId ?? null;
+    if (ownerUserIdRef.current !== normalizedUserId) {
+      ownerUserIdRef.current = normalizedUserId;
+      startNewConversation();
+      if (!normalizedUserId) {
+        setIsOpen(false);
+      }
+    }
+  }, [userId, startNewConversation]);
 
   return {
     isOpen,

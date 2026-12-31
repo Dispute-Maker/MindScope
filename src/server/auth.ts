@@ -173,6 +173,39 @@ function configuration(): {
   };
 }
 
+export function getAuthConfigurationIssues(): string[] {
+  const issues: string[] = [];
+  const mongoUri = process.env.MONGODB_URI?.trim();
+  const databaseName = process.env.MONGODB_DB?.trim();
+  const sessionSecret = process.env.SESSION_SECRET?.trim();
+
+  if (!mongoUri) {
+    issues.push('MONGODB_URI is not set');
+  } else if (process.env.NODE_ENV === 'production') {
+    try {
+      const mongoUrl = new URL(mongoUri);
+      const usesTls =
+        mongoUrl.protocol === 'mongodb+srv:' ||
+        mongoUrl.searchParams.get('tls') === 'true' ||
+        mongoUrl.searchParams.get('ssl') === 'true';
+      if (!usesTls) {
+        issues.push('MONGODB_URI must use TLS (mongodb+srv:// or tls=true) in production');
+      }
+    } catch {
+      issues.push('MONGODB_URI is not a valid URL');
+    }
+  }
+  if (!databaseName) {
+    issues.push('MONGODB_DB is not set');
+  }
+  if (!sessionSecret) {
+    issues.push('SESSION_SECRET is not set');
+  } else if (Buffer.byteLength(sessionSecret, 'utf8') < 32) {
+    issues.push('SESSION_SECRET must be at least 32 bytes');
+  }
+  return issues;
+}
+
 export function safeReturnTo(value: unknown): string {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return '/';
   if (value.includes('\\') || value.includes('\r') || value.includes('\n')) return '/';

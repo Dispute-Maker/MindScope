@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { redirectToSignIn, useAuth } from '../../auth/AuthContext';
+import { clearAssessmentDraft } from '../../lib/assessmentDraft';
 import {
   ASSESSMENT_QUESTIONS,
   DURATION_LABELS,
@@ -63,6 +64,7 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
     setSignOutError(null);
     try {
       await signOut();
+      clearAssessmentDraft();
       window.location.assign('/');
     } catch {
       setSignOutError('Sign-out is temporarily unavailable. Please try again.');

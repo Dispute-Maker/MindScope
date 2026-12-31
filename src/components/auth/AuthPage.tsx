@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Leaf, LoaderCircle, X } from 'lucide-react';
 import { AuthApiError, authNoticeMessage, useAuth } from '../../auth/AuthContext';
+import { clearAssessmentDraft } from '../../lib/assessmentDraft';
 
 type AuthMode = 'signin' | 'signup';
 
@@ -13,7 +14,7 @@ function readReturnTo(): string {
 }
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
-  const { user, status, signIn, signUp, signOut } = useAuth();
+  const { user, status, signIn, signUp, signOut, refresh } = useAuth();
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,6 +30,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
   useEffect(() => {
     if (status === 'unavailable') setServiceUnavailable(true);
+    else if (status === 'ready') setServiceUnavailable(false);
   }, [status]);
 
   useEffect(() => {
@@ -123,6 +125,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setError(null);
     try {
       await signOut();
+      clearAssessmentDraft();
       window.location.assign('/');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Sign-out is temporarily unavailable.');
@@ -177,8 +180,17 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             role="alert"
             className="mt-5 rounded-xl border border-[#c78681]/50 bg-[#f8ece9]/85 px-4 py-3 text-sm leading-relaxed text-[#754845]"
           >
-            Sign-in is temporarily unavailable. Your session has not been changed. Please try again
-            shortly.
+            <p>
+              Sign-in is temporarily unavailable. Your session has not been changed. Please try again
+              shortly.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="mt-2 font-semibold text-[#5c6e43] underline underline-offset-2 hover:text-[#34442a]"
+            >
+              Try again
+            </button>
           </div>
         )}
         {error && (
