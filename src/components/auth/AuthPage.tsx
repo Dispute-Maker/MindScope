@@ -26,12 +26,33 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+const SIGNED_IN_RELEVANT_NOTICES = new Set([
+  'google-linked',
+  'google-link-conflict',
+  'google-account-conflict',
+  'google-email-mismatch',
+]);
+
 function readNotice(): string | null {
   return new URLSearchParams(window.location.search).get('authNotice');
 }
 
 function readReturnTo(): string {
   return sanitizeLocalPath(new URLSearchParams(window.location.search).get('returnTo'));
+}
+
+function resolveSignedInDestination(rawReturnTo: string): string {
+  const safePath = sanitizeLocalPath(rawReturnTo);
+  try {
+    const parsed = new URL(safePath, window.location.origin);
+    const cleanPathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    if (cleanPathname === '/signin' || cleanPathname === '/signup') {
+      return '/';
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 function validateField(
@@ -76,6 +97,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const [error, setError] = useState<string | null>(null);
   const [serviceUnavailable, setServiceUnavailable] = useState(false);
   const [pendingGoogleEmail, setPendingGoogleEmail] = useState<string | null>(null);
+  const [linkStatusChecked, setLinkStatusChecked] = useState(false);
   const [working, setWorking] = useState(false);
   const [artworkFailed, setArtworkFailed] = useState(false);
 
@@ -83,6 +105,23 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const returnTo = useMemo(readReturnTo, []);
   const noticeKey = useMemo(readNotice, []);
   const notice = authNoticeMessage(noticeKey);
+  const isSignedInRelevantNotice = Boolean(
+    noticeKey && SIGNED_IN_RELEVANT_NOTICES.has(noticeKey)
+  );
+  const shouldStayWhileSignedIn = Boolean(
+    user && linkStatusChecked && (pendingGoogleEmail || isSignedInRelevantNotice)
+  );
+  const shouldAutoRedirect = Boolean(
+    user &&
+      status === 'ready' &&
+      linkStatusChecked &&
+      !pendingGoogleEmail &&
+      !isSignedInRelevantNotice &&
+      !submitting &&
+      !googleRedirecting &&
+      !working
+  );
+  const visibleNotice = user ? (isSignedInRelevantNotice ? notice : null) : notice;
   const isBusy = submitting || googleRedirecting || status === 'loading';
 
   useEffect(() => {
@@ -104,11 +143,19 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       .then((result) => {
         if (!cancelled && result?.pending && result.email) setPendingGoogleEmail(result.email);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLinkStatusChecked(true);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!shouldAutoRedirect || submittingRef.current) return;
+    navigateApp(resolveSignedInDestination(returnTo), { replace: true });
+  }, [returnTo, shouldAutoRedirect]);
 
   function switchMode(nextMode: AuthMode) {
     if (nextMode === activeMode || submitting || googleRedirecting) return;
@@ -326,20 +373,24 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
           <h1 id="auth-heading" className="font-editorial text-[28px] leading-tight text-[#2c251f] sm:text-[32px]">
             {user
-              ? 'You are signed in'
+              ? shouldStayWhileSignedIn
+                ? 'You are signed in'
+                : 'Taking you to MindScope…'
               : isSignup
                 ? 'Create your account'
                 : 'Welcome back'}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[#6b5d54]">
             {user
-              ? 'Your calm space is ready whenever you are.'
+              ? shouldStayWhileSignedIn
+                ? 'Your calm space is ready whenever you are.'
+                : 'Opening your calm space right where you left off.'
               : isSignup
                 ? 'Start your gentle reflection space in just a moment.'
                 : 'Sign in to continue your reflections and chats with Khushi.'}
           </p>
 
-          {notice && (
+          {visibleNotice && (
             <div
               role="status"
               className={`mt-5 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm leading-relaxed ${
@@ -353,7 +404,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               ) : (
                 <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              <span>{notice}</span>
+              <span>{visibleNotice}</span>
             </div>
           )}
 
@@ -388,7 +439,15 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             </div>
           )}
 
-          {user ? (
+          {user && !shouldStayWhileSignedIn ? (
+            <div
+              role="status"
+              className="mt-7 flex items-center gap-3 rounded-2xl border border-[#72815b]/20 bg-white/55 p-5 text-sm text-[#5c5047]"
+            >
+              <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-[#5e6f49]" aria-hidden="true" />
+              <span>Redirecting you back to MindScope…</span>
+            </div>
+          ) : user ? (
             <div className="mt-7 rounded-2xl border border-[#72815b]/20 bg-white/55 p-5">
               <div className="flex items-center gap-3.5">
                 <UserAvatar
