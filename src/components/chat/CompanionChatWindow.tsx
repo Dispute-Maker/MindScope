@@ -367,27 +367,34 @@ export const CompanionChatWindow: React.FC<CompanionChatWindowProps> = React.mem
               );
             })}
 
-            {/* Typing indicator while awaiting AI Agent response */}
+            {/* Single typing indicator while awaiting Khushi's response */}
             {chat.isSending && (
-              <div className="flex items-start" aria-label="MindScope Companion is typing">
-                <div className="inline-flex items-center gap-1.5 rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#E9EEDC]/80 px-3 py-2 shadow-[1.5px_2px_0_rgba(74,60,48,0.06)] sm:px-3.5 sm:py-2.5">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
-                      reducedMotion ? '' : 'animate-chat-dot'
-                    }`}
-                  />
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
-                      reducedMotion ? '' : 'animate-chat-dot'
-                    }`}
-                    style={reducedMotion ? undefined : { animationDelay: '180ms' }}
-                  />
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full bg-[#D8A6A0] ${
-                      reducedMotion ? '' : 'animate-chat-dot'
-                    }`}
-                    style={reducedMotion ? undefined : { animationDelay: '360ms' }}
-                  />
+              <div
+                className="flex items-start"
+                role="status"
+                aria-label="Khushi is typing"
+              >
+                <div className="inline-flex items-center gap-2 rounded-[11px_16px_16px_5px/14px_13px_15px_6px] border border-[#68794F]/26 bg-[#E9EEDC]/80 px-3 py-2 text-[12.5px] text-[#4f5940] shadow-[1.5px_2px_0_rgba(74,60,48,0.06)] sm:px-3.5 sm:py-2.5 sm:text-[13px]">
+                  <span className="italic">Khushi is typing...</span>
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
+                        reducedMotion ? '' : 'animate-chat-dot'
+                      }`}
+                    />
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full bg-[#68794F] ${
+                        reducedMotion ? '' : 'animate-chat-dot'
+                      }`}
+                      style={reducedMotion ? undefined : { animationDelay: '180ms' }}
+                    />
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full bg-[#D8A6A0] ${
+                        reducedMotion ? '' : 'animate-chat-dot'
+                      }`}
+                      style={reducedMotion ? undefined : { animationDelay: '360ms' }}
+                    />
+                  </span>
                 </div>
               </div>
             )}
