@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
+export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 interface UserAvatarProps {
   name: string;
@@ -15,6 +15,7 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
   md: 'h-[36px] w-[36px] text-[12px] sm:h-[42px] sm:w-[42px] sm:text-[13px]',
   lg: 'h-14 w-14 text-lg',
   xl: 'h-16 w-16 text-xl',
+  '2xl': 'h-20 w-20 text-2xl sm:h-24 sm:w-24 sm:text-[28px]',
 };
 
 export function getInitials(name: string, email?: string): string {

@@ -78,7 +78,7 @@ export function UserAvatarMenu({ user, onSignOut }: UserAvatarMenuProps) {
           id={menuId}
           role="menu"
           aria-label="User account options"
-          className="auth-dropdown-enter storybook-note-card absolute right-0 z-50 mt-2.5 w-[256px] origin-top-right overflow-hidden p-2 text-[#332b25] sm:w-[272px]"
+          className="auth-dropdown-panel auth-dropdown-enter text-[#332b25]"
         >
           <div className="flex items-center gap-3 px-2.5 py-2.5">
             <UserAvatar name={user.name} email={user.email} avatarUrl={user.avatarUrl} size="sm" />
