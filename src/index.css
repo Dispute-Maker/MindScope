@@ -82,27 +82,81 @@
   opacity: 0.65;
 }
 
+.auth-page-backdrop {
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(ellipse 65% 55% at 15% 18%, rgba(213, 227, 232, 0.55), transparent 72%),
+    radial-gradient(ellipse 55% 48% at 88% 22%, rgba(243, 226, 179, 0.42), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 78% 85%, rgba(232, 195, 190, 0.34), transparent 70%),
+    radial-gradient(ellipse 52% 45% at 20% 88%, rgba(158, 173, 125, 0.22), transparent 72%),
+    url("/paper-grain.png");
+  background-size: auto, auto, auto, auto, 96px 96px;
+}
+
+.auth-input-error {
+  border-color: rgba(156, 76, 71, 0.65);
+  background: rgba(255, 250, 248, 0.92);
+}
+
+.auth-input-error:focus {
+  border-color: #9c4c47;
+  box-shadow: 0 0 0 3px rgba(199, 134, 129, 0.24);
+}
+
 .auth-password-field {
   position: relative;
   display: block;
+  margin-top: 0.45rem;
+}
+
+.auth-password-input {
+  margin-top: 0;
+  padding-right: 3rem;
 }
 
 .auth-password-toggle {
   position: absolute;
   top: 50%;
-  right: 0.8rem;
+  right: 0.55rem;
   display: grid;
   width: 2rem;
   height: 2rem;
   place-items: center;
-  transform: translateY(-35%);
+  transform: translateY(-50%);
   border-radius: 8px;
   color: #75685d;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.auth-password-toggle:hover {
-  background: rgba(114, 129, 91, 0.1);
+.auth-password-toggle:hover:not(:disabled) {
+  background: rgba(114, 129, 91, 0.12);
   color: #4d5f39;
+}
+
+.auth-password-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@keyframes authDropdownEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.auth-dropdown-enter {
+  animation: authDropdownEnter 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-dropdown-enter {
+    animation: none;
+  }
 }
 
 .auth-google-button,

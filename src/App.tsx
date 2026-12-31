@@ -24,8 +24,15 @@ import { useSlowBreathing } from './hooks/useSlowBreathing';
 import { useCompanionChat } from './hooks/useCompanionChat';
 import { useAnimationLifecycle } from './hooks/useMobileAnimationManager';
 import { useAdaptivePerformance } from './hooks/useAdaptivePerformance';
-import { authNoticeMessage, redirectToSignIn, RequireAuth, useAuth } from './auth/AuthContext';
+import {
+  authNoticeMessage,
+  navigateApp,
+  redirectToSignIn,
+  RequireAuth,
+  useAuth,
+} from './auth/AuthContext';
 import { AuthPage } from './components/auth/AuthPage';
+import { UserAvatarMenu } from './components/auth/UserAvatarMenu';
 import { AccountPage } from './components/account/AccountPage';
 import { clearAssessmentDraft } from './lib/assessmentDraft';
 
@@ -516,39 +523,24 @@ function MindScopeHome() {
               <Brain className="h-3 w-3 shrink-0 opacity-90 sm:h-3.5 sm:w-3.5" strokeWidth={1.65} aria-hidden="true" />
               <span>Reflect</span>
             </button>
-            {user ? (
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <a
-                  href="/profile"
-                  className="max-w-[72px] truncate text-[10.5px] font-semibold text-[#4d5f39] hover:underline sm:max-w-[140px] sm:text-sm"
-                  aria-label={`Profile for ${user.name}`}
-                  title={user.email}
-                >
-                  {user.name.split(/\s+/)[0]}
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-2 text-[10.5px] sm:min-h-[38px] sm:px-3 sm:text-xs"
-                >
-                  Sign out
-                </button>
-              </div>
+            {authStatus === 'loading' ? (
+              <div
+                aria-hidden="true"
+                className="h-[34px] w-[34px] shrink-0 rounded-full border border-[#72815b]/20 bg-[#efe8da]/75 sm:h-[42px] sm:w-[42px]"
+              />
+            ) : user ? (
+              <UserAvatarMenu user={user} onSignOut={handleSignOut} />
             ) : (
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <a
-                  href="/signin"
-                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-1.5 text-[10.5px] font-medium sm:min-h-[38px] sm:px-3 sm:text-xs"
-                >
-                  Sign in
-                </a>
-                <a
-                  href="/signup"
-                  className="btn-storybook btn-storybook-brand btn-shape-a min-h-[30px] shrink-0 px-1.5 text-[10.5px] font-medium sm:min-h-[38px] sm:px-3 sm:text-xs"
-                >
-                  Sign up
-                </a>
-              </div>
+              <a
+                href="/signin"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigateApp('/signin');
+                }}
+                className="btn-storybook btn-storybook-primary btn-shape-a min-h-[32px] shrink-0 px-3.5 py-1 text-[11px] font-medium sm:min-h-[42px] sm:px-5 sm:py-2 sm:text-sm"
+              >
+                Start
+              </a>
             )}
           </nav>
         </div>
@@ -843,13 +835,31 @@ function MindScopeHome() {
 }
 
 export default function App() {
-  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const [pathname, setPathname] = useState(
+    () => window.location.pathname.replace(/\/+$/, '') || '/'
+  );
+
+  useEffect(() => {
+    const syncPath = () => {
+      setPathname(window.location.pathname.replace(/\/+$/, '') || '/');
+    };
+    window.addEventListener('popstate', syncPath);
+    return () => window.removeEventListener('popstate', syncPath);
+  }, []);
+
   if (pathname === '/signin') return <AuthPage mode="signin" />;
   if (pathname === '/signup') return <AuthPage mode="signup" />;
   if (pathname === '/profile') {
     return (
       <RequireAuth>
         <AccountPage mode="profile" />
+      </RequireAuth>
+    );
+  }
+  if (pathname === '/settings') {
+    return (
+      <RequireAuth>
+        <AccountPage mode="settings" />
       </RequireAuth>
     );
   }

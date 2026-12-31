@@ -15,7 +15,14 @@ import { closeAuthConnections } from './auth.ts';
 
 interface ApiResult {
   success: boolean;
-  user?: { id: string; name: string; email: string } | null;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    avatarUrl?: string | null;
+    hasGoogleLinked?: boolean;
+    hasPassword?: boolean;
+  } | null;
   error?: string;
   code?: string;
   notice?: string;
@@ -82,13 +89,24 @@ async function beginGoogle(
   return { cookie: sessionCookie, state };
 }
 
-function mockGoogleProfile(subject: string, email: string, name: string): void {
+function mockGoogleProfile(
+  subject: string,
+  email: string,
+  name: string,
+  picture?: string
+): void {
   nock('https://www.googleapis.com')
     .post('/oauth2/v4/token')
     .reply(200, { access_token: 'test-access-token', token_type: 'Bearer', expires_in: 3600 })
     .get('/oauth2/v3/userinfo')
     .query({ access_token: 'test-access-token' })
-    .reply(200, { sub: subject, email, email_verified: true, name });
+    .reply(200, {
+      sub: subject,
+      email,
+      email_verified: true,
+      name,
+      ...(picture ? { picture } : {}),
+    });
 }
 
 async function finishGoogle(
@@ -186,7 +204,17 @@ test('email auth, session persistence, outage recovery, and Google account flows
       body: { name: 'MindScope Tester', email: 'Tester@example.test', password: 'correct horse battery' },
     });
     assert.equal(signup.response.status, 201);
-    assert.deepEqual(Object.keys(signup.body.user ?? {}).sort(), ['email', 'id', 'name']);
+    assert.deepEqual(Object.keys(signup.body.user ?? {}).sort(), [
+      'avatarUrl',
+      'email',
+      'hasGoogleLinked',
+      'hasPassword',
+      'id',
+      'name',
+    ]);
+    assert.equal(signup.body.user?.avatarUrl, null);
+    assert.equal(signup.body.user?.hasGoogleLinked, false);
+    assert.equal(signup.body.user?.hasPassword, true);
     assert.ok(signup.cookie);
     localCookie = signup.cookie;
     localUserId = signup.body.user?.id ?? '';
@@ -239,9 +267,11 @@ test('email auth, session persistence, outage recovery, and Google account flows
 
   let googleCookie = '';
   let googleUserId = '';
-  await t.test('creates a Google account and signs the same user in on return', async () => {
+  await t.test('creates a Google account, persists and updates profile picture, and updates display name', async () => {
+    const firstPicture = 'https://lh3.googleusercontent.com/a/initial-avatar=s96-c';
+    const updatedPicture = 'https://lh3.googleusercontent.com/a/updated-avatar=s96-c';
     const first = await beginGoogle('login', undefined, '/protected?tab=report');
-    mockGoogleProfile('google-subject-one', 'google@example.test', 'Google Tester');
+    mockGoogleProfile('google-subject-one', 'google@example.test', 'Google Tester', firstPicture);
     const created = await finishGoogle(first.state, first.cookie);
     assert.equal(created.response.status, 303);
     assert.equal(created.response.headers.get('location'), '/protected?tab=report');
@@ -249,18 +279,45 @@ test('email auth, session persistence, outage recovery, and Google account flows
     googleCookie = created.cookie;
     const profile = await request('/api/auth/me', { cookie: googleCookie });
     assert.equal(profile.body.user?.email, 'google@example.test');
+    assert.equal(profile.body.user?.avatarUrl, firstPicture);
+    assert.equal(profile.body.user?.hasGoogleLinked, true);
+    assert.equal(profile.body.user?.hasPassword, false);
     googleUserId = profile.body.user?.id ?? '';
     assert.ok(googleUserId);
 
+    const guestUpdate = await request('/api/auth/profile', {
+      method: 'POST',
+      body: { name: 'Should Fail' },
+    });
+    assert.equal(guestUpdate.response.status, 401);
+
+    const invalidUpdate = await request('/api/auth/profile', {
+      method: 'POST',
+      cookie: googleCookie,
+      body: { name: '   ' },
+    });
+    assert.equal(invalidUpdate.response.status, 400);
+
+    const renamed = await request('/api/auth/profile', {
+      method: 'POST',
+      cookie: googleCookie,
+      body: { name: 'Updated Google Name' },
+    });
+    assert.equal(renamed.response.status, 200);
+    assert.equal(renamed.body.user?.name, 'Updated Google Name');
+    assert.equal(renamed.body.user?.avatarUrl, firstPicture);
+
     await request('/api/auth/logout', { method: 'POST', body: {}, cookie: googleCookie });
     const returning = await beginGoogle();
-    mockGoogleProfile('google-subject-one', 'google@example.test', 'Google Tester');
+    mockGoogleProfile('google-subject-one', 'google@example.test', 'Google Tester', updatedPicture);
     const signedIn = await finishGoogle(returning.state, returning.cookie);
     assert.equal(signedIn.response.status, 303);
     assert.ok(signedIn.cookie);
     googleCookie = signedIn.cookie;
     const returnedProfile = await request('/api/auth/me', { cookie: googleCookie });
     assert.equal(returnedProfile.body.user?.id, googleUserId);
+    assert.equal(returnedProfile.body.user?.avatarUrl, updatedPicture);
+    assert.equal(returnedProfile.body.user?.name, 'Updated Google Name');
   });
 
   await t.test('links an existing password account only after password verification', async () => {
@@ -272,8 +329,9 @@ test('email auth, session persistence, outage recovery, and Google account flows
     const accountId = account.body.user?.id;
     await request('/api/auth/logout', { method: 'POST', body: {}, cookie: account.cookie });
 
+    const linkedAvatar = 'https://lh3.googleusercontent.com/a/linked-avatar=s96-c';
     const google = await beginGoogle();
-    mockGoogleProfile('google-link-subject', 'link@example.test', 'Link Tester');
+    mockGoogleProfile('google-link-subject', 'link@example.test', 'Link Tester', linkedAvatar);
     const pending = await finishGoogle(google.state, google.cookie);
     assert.equal(pending.response.status, 303);
     assert.match(pending.response.headers.get('location') ?? '', /google-link-required/);
@@ -295,15 +353,18 @@ test('email auth, session persistence, outage recovery, and Google account flows
     assert.equal(verified.response.status, 200);
     assert.equal(verified.body.notice, 'google-linked');
     assert.equal(verified.body.user?.id, accountId);
+    assert.equal(verified.body.user?.avatarUrl, linkedAvatar);
+    assert.equal(verified.body.user?.hasGoogleLinked, true);
     assert.ok(verified.cookie);
 
     const linkedLogin = await beginGoogle('login');
-    mockGoogleProfile('google-link-subject', 'link@example.test', 'Link Tester');
+    mockGoogleProfile('google-link-subject', 'link@example.test', 'Link Tester', linkedAvatar);
     const linked = await finishGoogle(linkedLogin.state, linkedLogin.cookie);
     assert.equal(linked.response.status, 303);
     assert.ok(linked.cookie);
     const profile = await request('/api/auth/me', { cookie: linked.cookie });
     assert.equal(profile.body.user?.id, accountId);
+    assert.equal(profile.body.user?.avatarUrl, linkedAvatar);
   });
 
   await t.test('links while signed in and preserves account content on a conflicting Google account', async () => {

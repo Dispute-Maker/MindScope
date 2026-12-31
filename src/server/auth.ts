@@ -23,6 +23,7 @@ interface AuthUser {
   passwordHash: string | null;
   passwordSalt: string | null;
   googleSub: string | null;
+  avatarUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +69,7 @@ interface GoogleIdentity {
   subject: string;
   email: string;
   name: string;
+  avatarUrl: string | null;
 }
 
 interface AuthSessionData extends session.SessionData {
@@ -239,8 +241,47 @@ function isSameOriginRequest(req: Request): boolean {
   }
 }
 
-function profileFor(user: AuthUser): { id: string; name: string; email: string } {
-  return { id: user._id.toHexString(), name: user.name, email: user.email };
+const ALLOWED_GOOGLE_AVATAR_HOSTS = ['googleusercontent.com', 'ggpht.com'];
+
+/**
+ * Validates verified Google OAuth profile picture URLs.
+ * Allows only HTTPS URLs hosted on Google's image CDN domains without credentials.
+ */
+export function normalizeGoogleAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    const isAllowedHost = ALLOWED_GOOGLE_AVATAR_HOSTS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+    if (!isAllowedHost) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function profileFor(user: AuthUser): {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  hasGoogleLinked: boolean;
+  hasPassword: boolean;
+} {
+  return {
+    id: user._id.toHexString(),
+    name: user.name,
+    email: user.email,
+    avatarUrl: normalizeGoogleAvatarUrl(user.avatarUrl),
+    hasGoogleLinked: Boolean(user.googleSub),
+    hasPassword: Boolean(user.passwordHash),
+  };
 }
 
 function isValidEmail(email: string): boolean {
@@ -420,7 +461,23 @@ function googleIdentity(profile: Profile): GoogleIdentity | null {
   const email = normalizeEmail(verifiedEmail);
   if (!email || !profile.id) return null;
   const name = profile.displayName?.trim().slice(0, 100) || email.split('@')[0] || 'MindScope member';
-  return { subject: profile.id, email, name };
+  const rawJson = (profile as Profile & { _json?: { picture?: unknown } })._json;
+  const avatarUrl = normalizeGoogleAvatarUrl(profile.photos?.[0]?.value ?? rawJson?.picture);
+  return { subject: profile.id, email, name, avatarUrl };
+}
+
+async function syncGoogleAvatar(
+  db: Db,
+  user: AuthUser,
+  identity: GoogleIdentity
+): Promise<AuthUser> {
+  if (!identity.avatarUrl || identity.avatarUrl === user.avatarUrl) return user;
+  const now = new Date();
+  await userCollection(db).updateOne(
+    { _id: user._id },
+    { $set: { avatarUrl: identity.avatarUrl, updatedAt: now } }
+  );
+  return { ...user, avatarUrl: identity.avatarUrl, updatedAt: now };
 }
 
 async function linkGoogleIdentity(db: Db, user: AuthUser, identity: GoogleIdentity): Promise<boolean> {
@@ -428,6 +485,14 @@ async function linkGoogleIdentity(db: Db, user: AuthUser, identity: GoogleIdenti
   const users = userCollection(db);
   const owner = await users.findOne({ googleSub: identity.subject });
   if (owner && !owner._id.equals(user._id)) return false;
+
+  const updates: Partial<AuthUser> = {
+    googleSub: identity.subject,
+    updatedAt: new Date(),
+  };
+  if (identity.avatarUrl) {
+    updates.avatarUrl = identity.avatarUrl;
+  }
 
   const result = await users.updateOne(
     {
@@ -438,7 +503,7 @@ async function linkGoogleIdentity(db: Db, user: AuthUser, identity: GoogleIdenti
         { googleSub: identity.subject },
       ],
     },
-    { $set: { googleSub: identity.subject, updatedAt: new Date() } }
+    { $set: updates }
   );
   return result.matchedCount === 1;
 }
@@ -466,6 +531,7 @@ async function completeGoogleLogin(
 
   if (signedInUser) {
     if (signedInUser.googleSub === identity.subject) {
+      await syncGoogleAvatar(db, signedInUser, identity);
       res.redirect(303, redirectForAuth(req));
       return;
     }
@@ -488,7 +554,8 @@ async function completeGoogleLogin(
 
   const linkedUser = await users.findOne({ googleSub: identity.subject });
   if (linkedUser) {
-    await establishSession(req, linkedUser);
+    const refreshedUser = await syncGoogleAvatar(db, linkedUser, identity);
+    await establishSession(req, refreshedUser);
     writeDiagnostic('google.signin.success');
     res.redirect(303, redirectForAuth(req));
     return;
@@ -517,6 +584,7 @@ async function completeGoogleLogin(
     passwordHash: null,
     passwordSalt: null,
     googleSub: identity.subject,
+    avatarUrl: identity.avatarUrl ?? null,
     createdAt: now,
     updatedAt: now,
   };
@@ -687,6 +755,7 @@ export function registerAuthRoutes(app: Application): void {
         passwordHash,
         passwordSalt: salt,
         googleSub: null,
+        avatarUrl: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -764,10 +833,17 @@ export function registerAuthRoutes(app: Application): void {
         req.session.googleReturnTo = undefined;
         await saveSession(req);
       }
+      const updatedUser: AuthUser = pendingGoogle
+        ? {
+            ...user,
+            googleSub: pendingGoogle.subject,
+            avatarUrl: pendingGoogle.avatarUrl ?? user.avatarUrl ?? null,
+          }
+        : user;
       writeDiagnostic('signin.success');
       res.status(200).json({
         success: true,
-        user: profileFor(user),
+        user: profileFor(updatedUser),
         notice: pendingGoogle ? 'google-linked' : undefined,
       });
     } catch (error) {
@@ -890,13 +966,51 @@ export function registerAuthRoutes(app: Application): void {
         });
         return;
       }
+      const updatedUser: AuthUser = {
+        ...user,
+        googleSub: identity.subject,
+        avatarUrl: identity.avatarUrl ?? user.avatarUrl ?? null,
+      };
       req.session.pendingGoogle = undefined;
       req.session.googleIntent = undefined;
       await saveSession(req);
       writeDiagnostic('google.account_linked');
-      res.status(200).json({ success: true, user: profileFor(user) });
+      res.status(200).json({ success: true, user: profileFor(updatedUser) });
     } catch (error) {
       authFailure(res, error, 'google_link');
+    }
+  });
+
+  app.post('/api/auth/profile', async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 100) {
+      res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        error: 'Enter a display name between 1 and 100 characters.',
+      });
+      return;
+    }
+
+    try {
+      const db = await database();
+      const user = await findSessionUser(req, db);
+      if (!user) {
+        unauthenticated(res);
+        return;
+      }
+      const now = new Date();
+      await userCollection(db).updateOne(
+        { _id: user._id },
+        { $set: { name, updatedAt: now } }
+      );
+      writeDiagnostic('profile.updated');
+      res.status(200).json({
+        success: true,
+        user: profileFor({ ...user, name, updatedAt: now }),
+      });
+    } catch (error) {
+      authFailure(res, error, 'profile_update');
     }
   });
 }

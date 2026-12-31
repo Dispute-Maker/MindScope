@@ -151,8 +151,34 @@ function isSameOriginRequest(req) {
     return false;
   }
 }
+var ALLOWED_GOOGLE_AVATAR_HOSTS = ["googleusercontent.com", "ggpht.com"];
+function normalizeGoogleAvatarUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1e3) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    const isAllowedHost = ALLOWED_GOOGLE_AVATAR_HOSTS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+    if (!isAllowedHost) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 function profileFor(user) {
-  return { id: user._id.toHexString(), name: user.name, email: user.email };
+  return {
+    id: user._id.toHexString(),
+    name: user.name,
+    email: user.email,
+    avatarUrl: normalizeGoogleAvatarUrl(user.avatarUrl),
+    hasGoogleLinked: Boolean(user.googleSub),
+    hasPassword: Boolean(user.passwordHash)
+  };
 }
 function isValidEmail(email) {
   return email.length <= 254 && EMAIL_PATTERN.test(email);
@@ -318,13 +344,31 @@ function googleIdentity(profile) {
   const email = normalizeEmail(verifiedEmail);
   if (!email || !profile.id) return null;
   const name = profile.displayName?.trim().slice(0, 100) || email.split("@")[0] || "MindScope member";
-  return { subject: profile.id, email, name };
+  const rawJson = profile._json;
+  const avatarUrl = normalizeGoogleAvatarUrl(profile.photos?.[0]?.value ?? rawJson?.picture);
+  return { subject: profile.id, email, name, avatarUrl };
+}
+async function syncGoogleAvatar(db, user, identity) {
+  if (!identity.avatarUrl || identity.avatarUrl === user.avatarUrl) return user;
+  const now = /* @__PURE__ */ new Date();
+  await userCollection(db).updateOne(
+    { _id: user._id },
+    { $set: { avatarUrl: identity.avatarUrl, updatedAt: now } }
+  );
+  return { ...user, avatarUrl: identity.avatarUrl, updatedAt: now };
 }
 async function linkGoogleIdentity(db, user, identity) {
   if (user.email !== identity.email) return false;
   const users = userCollection(db);
   const owner = await users.findOne({ googleSub: identity.subject });
   if (owner && !owner._id.equals(user._id)) return false;
+  const updates = {
+    googleSub: identity.subject,
+    updatedAt: /* @__PURE__ */ new Date()
+  };
+  if (identity.avatarUrl) {
+    updates.avatarUrl = identity.avatarUrl;
+  }
   const result = await users.updateOne(
     {
       _id: user._id,
@@ -334,7 +378,7 @@ async function linkGoogleIdentity(db, user, identity) {
         { googleSub: identity.subject }
       ]
     },
-    { $set: { googleSub: identity.subject, updatedAt: /* @__PURE__ */ new Date() } }
+    { $set: updates }
   );
   return result.matchedCount === 1;
 }
@@ -353,6 +397,7 @@ async function completeGoogleLogin(req, res, db, identity) {
   }
   if (signedInUser) {
     if (signedInUser.googleSub === identity.subject) {
+      await syncGoogleAvatar(db, signedInUser, identity);
       res.redirect(303, redirectForAuth(req));
       return;
     }
@@ -374,7 +419,8 @@ async function completeGoogleLogin(req, res, db, identity) {
   }
   const linkedUser = await users.findOne({ googleSub: identity.subject });
   if (linkedUser) {
-    await establishSession(req, linkedUser);
+    const refreshedUser = await syncGoogleAvatar(db, linkedUser, identity);
+    await establishSession(req, refreshedUser);
     writeDiagnostic("google.signin.success");
     res.redirect(303, redirectForAuth(req));
     return;
@@ -401,6 +447,7 @@ async function completeGoogleLogin(req, res, db, identity) {
     passwordHash: null,
     passwordSalt: null,
     googleSub: identity.subject,
+    avatarUrl: identity.avatarUrl ?? null,
     createdAt: now,
     updatedAt: now
   };
@@ -548,6 +595,7 @@ function registerAuthRoutes(app) {
         passwordHash,
         passwordSalt: salt,
         googleSub: null,
+        avatarUrl: null,
         createdAt: now,
         updatedAt: now
       };
@@ -621,10 +669,15 @@ function registerAuthRoutes(app) {
         req.session.googleReturnTo = void 0;
         await saveSession(req);
       }
+      const updatedUser = pendingGoogle ? {
+        ...user,
+        googleSub: pendingGoogle.subject,
+        avatarUrl: pendingGoogle.avatarUrl ?? user.avatarUrl ?? null
+      } : user;
       writeDiagnostic("signin.success");
       res.status(200).json({
         success: true,
-        user: profileFor(user),
+        user: profileFor(updatedUser),
         notice: pendingGoogle ? "google-linked" : void 0
       });
     } catch (error) {
@@ -734,13 +787,49 @@ function registerAuthRoutes(app) {
         });
         return;
       }
+      const updatedUser = {
+        ...user,
+        googleSub: identity.subject,
+        avatarUrl: identity.avatarUrl ?? user.avatarUrl ?? null
+      };
       req.session.pendingGoogle = void 0;
       req.session.googleIntent = void 0;
       await saveSession(req);
       writeDiagnostic("google.account_linked");
-      res.status(200).json({ success: true, user: profileFor(user) });
+      res.status(200).json({ success: true, user: profileFor(updatedUser) });
     } catch (error) {
       authFailure(res, error, "google_link");
+    }
+  });
+  app.post("/api/auth/profile", async (req, res) => {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name || name.length > 100) {
+      res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Enter a display name between 1 and 100 characters."
+      });
+      return;
+    }
+    try {
+      const db = await database();
+      const user = await findSessionUser(req, db);
+      if (!user) {
+        unauthenticated(res);
+        return;
+      }
+      const now = /* @__PURE__ */ new Date();
+      await userCollection(db).updateOne(
+        { _id: user._id },
+        { $set: { name, updatedAt: now } }
+      );
+      writeDiagnostic("profile.updated");
+      res.status(200).json({
+        success: true,
+        user: profileFor({ ...user, name, updatedAt: now })
+      });
+    } catch (error) {
+      authFailure(res, error, "profile_update");
     }
   });
 }

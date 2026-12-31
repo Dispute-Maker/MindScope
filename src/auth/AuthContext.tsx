@@ -8,10 +8,15 @@ import {
   type ReactNode,
 } from 'react';
 
+import { LoaderCircle } from 'lucide-react';
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
+  hasGoogleLinked?: boolean;
+  hasPassword?: boolean;
 }
 
 type AuthStatus = 'loading' | 'ready' | 'unavailable';
@@ -43,6 +48,7 @@ interface AuthContextValue {
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<string | undefined>;
   signOut: () => Promise<void>;
+  updateProfile: (name: string) => Promise<AuthUser>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -105,22 +111,48 @@ export function authNoticeMessage(notice: string | null): string | null {
       return 'Google sign-in did not complete. Please try again or use email and password.';
     case 'google-linked':
       return 'Google is now linked to your existing MindScope account.';
+    case 'session-expired':
+      return 'Your session has expired. Please sign in again to continue.';
     default:
       return null;
   }
 }
 
-export function signInUrl(returnTo?: string): string {
-  const currentLocation =
-    `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
-  const target = returnTo ?? currentLocation;
-  const safeTarget =
-    target.startsWith('/') && !target.startsWith('//') && !target.includes('\\') ? target : '/';
-  return `/signin?returnTo=${encodeURIComponent(safeTarget)}`;
+export function sanitizeLocalPath(target: string | null | undefined): string {
+  if (!target || !target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
+    return '/';
+  }
+  try {
+    const parsed = new URL(target, window.location.origin);
+    return parsed.origin === window.location.origin
+      ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+      : '/';
+  } catch {
+    return '/';
+  }
 }
 
-export function redirectToSignIn(returnTo?: string): void {
-  window.location.replace(signInUrl(returnTo));
+export function navigateApp(path: string, options: { replace?: boolean } = {}): void {
+  const safePath = sanitizeLocalPath(path);
+  if (options.replace) {
+    window.history.replaceState(null, '', safePath);
+  } else {
+    window.history.pushState(null, '', safePath);
+  }
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+export function signInUrl(returnTo?: string, notice?: string): string {
+  const currentLocation =
+    `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
+  const safeTarget = sanitizeLocalPath(returnTo ?? currentLocation);
+  const query = new URLSearchParams({ returnTo: safeTarget });
+  if (notice) query.set('authNotice', notice);
+  return `/signin?${query.toString()}`;
+}
+
+export function redirectToSignIn(returnTo?: string, notice?: string): void {
+  navigateApp(signInUrl(returnTo, notice), { replace: true });
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -165,9 +197,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('ready');
   }, []);
 
+  const updateProfile = useCallback(async (name: string) => {
+    const response = await authRequest('/api/auth/profile', { name });
+    if (!response.user) {
+      throw new AuthApiError('Could not update your profile right now.', 500, 'PROFILE_UPDATE_FAILED');
+    }
+    setUser(response.user);
+    setStatus('ready');
+    return response.user;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, status, refresh, signUp, signIn, signOut }),
-    [user, status, refresh, signUp, signIn, signOut]
+    () => ({ user, status, refresh, signUp, signIn, signOut, updateProfile }),
+    [user, status, refresh, signUp, signIn, signOut, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -207,6 +249,19 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (status !== 'ready' || !user) return null;
+  if (status === 'loading') {
+    return (
+      <main className="watercolor-paper-grain flex min-h-screen items-center justify-center px-6">
+        <div
+          role="status"
+          className="storybook-sheet flex items-center gap-3 px-6 py-5 text-sm text-[#5c5047]"
+        >
+          <LoaderCircle className="h-4 w-4 animate-spin text-[#5e6f49]" aria-hidden="true" />
+          <span>Checking your session…</span>
+        </div>
+      </main>
+    );
+  }
+  if (!user) return null;
   return children;
 }
