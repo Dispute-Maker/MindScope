@@ -6,7 +6,11 @@ import { after, before, test } from 'node:test';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { MongoClient } from 'mongodb';
 import nock from 'nock';
-import { createApp } from '../../server.ts';
+import {
+  createApp,
+  parseActivepiecesChatResponseText,
+  resolveActivepiecesChatWebhookTarget,
+} from '../../server.ts';
 import { closeAuthConnections } from './auth.ts';
 
 interface ApiResult {
@@ -576,5 +580,130 @@ test('email auth, session persistence, outage recovery, and Google account flows
       (await request('/api/reports', { cookie: ownerA.cookie })).response.status,
       401
     );
+  });
+
+  await t.test('normalizes Activepieces async chat webhook URLs to /sync and handles empty {} payloads safely', async () => {
+    const normalized = resolveActivepiecesChatWebhookTarget(
+      'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId'
+    );
+    assert.deepEqual(normalized, {
+      url: 'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/sync',
+      host: 'cloud.activepieces.com',
+      usedSyncSuffix: true,
+    });
+
+    const withTrailingSlash = resolveActivepiecesChatWebhookTarget(
+      'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/?foo=1'
+    );
+    assert.deepEqual(withTrailingSlash, {
+      url: 'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/sync?foo=1',
+      host: 'cloud.activepieces.com',
+      usedSyncSuffix: true,
+    });
+
+    const alreadySync = resolveActivepiecesChatWebhookTarget(
+      'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/sync'
+    );
+    assert.deepEqual(alreadySync, {
+      url: 'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/sync',
+      host: 'cloud.activepieces.com',
+      usedSyncSuffix: false,
+    });
+
+    const testPath = resolveActivepiecesChatWebhookTarget(
+      'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/test'
+    );
+    assert.deepEqual(testPath, {
+      url: 'https://cloud.activepieces.com/api/v1/webhooks/sampleFlowId/test',
+      host: 'cloud.activepieces.com',
+      usedSyncSuffix: false,
+    });
+
+    assert.equal(parseActivepiecesChatResponseText('{}'), null);
+    assert.equal(
+      parseActivepiecesChatResponseText(JSON.stringify({ output: 'Hello from Khushi!' })),
+      'Hello from Khushi!'
+    );
+
+    const user = await request('/api/auth/signup', {
+      method: 'POST',
+      body: { name: 'Sync Tester', email: 'sync-chat@example.test', password: 'correct horse battery' },
+    });
+    assert.ok(user.cookie);
+
+    const secretFlowId = 'private_flow_id_must_not_log';
+    process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL = `https://cloud.activepieces.com/api/v1/webhooks/${secretFlowId}`;
+    const originalFetch = globalThis.fetch;
+    const originalConsoleError = console.error;
+    const capturedLogs: string[] = [];
+    const seenUrls: string[] = [];
+    let mode: 'sync_ok' | 'empty_object' | 'upstream_504' = 'sync_ok';
+
+    console.error = (...args: unknown[]) => {
+      capturedLogs.push(args.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join(' '));
+    };
+
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith(`https://cloud.activepieces.com/api/v1/webhooks/${secretFlowId}`)) {
+        seenUrls.push(url);
+        if (mode === 'empty_object') {
+          return new Response('{}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          });
+        }
+        if (mode === 'upstream_504') {
+          return new Response('Gateway Timeout', { status: 504 });
+        }
+        return new Response(JSON.stringify({ output: 'Hi from sync endpoint!' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+      return originalFetch(input, init);
+    };
+
+    try {
+      const ok = await request('/api/chat', {
+        method: 'POST',
+        cookie: user.cookie,
+        body: { sessionId: 'mindscope_sync_test_01', chatInput: 'private user feeling note' },
+      });
+      assert.equal(ok.response.status, 200);
+      assert.equal(ok.body.success, true);
+      assert.equal(ok.body.reply, 'Hi from sync endpoint!');
+      assert.equal(
+        seenUrls[0],
+        `https://cloud.activepieces.com/api/v1/webhooks/${secretFlowId}/sync`
+      );
+
+      mode = 'empty_object';
+      const emptyObj = await request('/api/chat', {
+        method: 'POST',
+        cookie: user.cookie,
+        body: { sessionId: 'mindscope_sync_test_01', chatInput: 'private user feeling note' },
+      });
+      assert.equal(emptyObj.response.status, 502);
+      assert.equal(emptyObj.body.code, 'EMPTY_REPLY');
+      const emptyLog = capturedLogs.join('\n');
+      assert.match(emptyLog, /empty_object/);
+      assert.match(emptyLog, /"usedSyncSuffix":true/);
+      assert.equal(emptyLog.includes(secretFlowId), false);
+      assert.equal(emptyLog.includes('private user feeling note'), false);
+
+      mode = 'upstream_504';
+      const gatewayTimeout = await request('/api/chat', {
+        method: 'POST',
+        cookie: user.cookie,
+        body: { sessionId: 'mindscope_sync_test_01', chatInput: 'private user feeling note' },
+      });
+      assert.equal(gatewayTimeout.response.status, 504);
+      assert.equal(gatewayTimeout.body.code, 'TIMEOUT');
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalConsoleError;
+      delete process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL;
+    }
   });
 });

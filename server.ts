@@ -377,8 +377,47 @@ function getAssessmentWebhookUrl(): string | null {
   return validateHttpsWebhookUrl(process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL);
 }
 
+const ACTIVEPIECES_ASYNC_WEBHOOK_PATH = /^\/api\/v1\/webhooks\/[^/]+\/?$/i;
+
+export interface ActivepiecesWebhookTarget {
+  url: string;
+  host: string;
+  usedSyncSuffix: boolean;
+}
+
+/**
+ * Activepieces base webhook URLs (`/api/v1/webhooks/<id>`) trigger flows asynchronously
+ * and immediately return HTTP 200 `{}` while the flow runs in the background.
+ * Appending `/sync` instructs Activepieces to wait for the Return Response step and
+ * return the JSON payload (e.g. `{ output }`). Existing `/sync` URLs, `/test` URLs,
+ * and non-Activepieces URLs are left unchanged.
+ */
+export function resolveActivepiecesChatWebhookTarget(
+  rawUrl: string | undefined
+): ActivepiecesWebhookTarget | null {
+  const validated = validateHttpsWebhookUrl(rawUrl);
+  if (!validated) return null;
+
+  const parsed = new URL(validated);
+  let usedSyncSuffix = false;
+  if (ACTIVEPIECES_ASYNC_WEBHOOK_PATH.test(parsed.pathname)) {
+    parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/sync`;
+    usedSyncSuffix = true;
+  }
+
+  return {
+    url: parsed.toString(),
+    host: parsed.hostname.toLowerCase(),
+    usedSyncSuffix,
+  };
+}
+
+function getChatWebhookTarget(): ActivepiecesWebhookTarget | null {
+  return resolveActivepiecesChatWebhookTarget(process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL);
+}
+
 function getChatWebhookUrl(): string | null {
-  return validateHttpsWebhookUrl(process.env.ACTIVEPIECES_CHAT_WEBHOOK_URL);
+  return getChatWebhookTarget()?.url ?? null;
 }
 
 function buildActivepiecesHeaders(): Record<string, string> {
@@ -446,14 +485,77 @@ function extractReplyFromObject(obj: Record<string, unknown>, depth = 0): string
   return null;
 }
 
+export interface ChatPayloadDiagnostics {
+  bodyLength: number;
+  payloadShape:
+    | 'empty'
+    | 'empty_object'
+    | 'json_object'
+    | 'json_array'
+    | 'json_string'
+    | 'html'
+    | 'text'
+    | 'invalid_json';
+  hasOutputKey: boolean;
+  outputValueType?: string;
+  keyCount?: number;
+}
+
+function sanitizeContentType(raw: string | null): string {
+  if (!raw) return 'unknown';
+  return raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80) || 'unknown';
+}
+
+/**
+ * Produces privacy-safe structural diagnostics for upstream chat payloads.
+ * Never includes response text, prompt content, webhook paths, or credentials.
+ */
+function inspectChatPayloadDiagnostics(rawText: string): ChatPayloadDiagnostics {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { bodyLength: rawText.length, payloadShape: 'empty', hasOutputKey: false };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (typeof parsed === 'string') {
+      return { bodyLength: rawText.length, payloadShape: 'json_string', hasOutputKey: false };
+    }
+    if (Array.isArray(parsed)) {
+      return { bodyLength: rawText.length, payloadShape: 'json_array', hasOutputKey: false };
+    }
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>;
+      const keyCount = Object.keys(record).length;
+      const hasOutputKey = Object.prototype.hasOwnProperty.call(record, 'output');
+      return {
+        bodyLength: rawText.length,
+        payloadShape: keyCount === 0 ? 'empty_object' : 'json_object',
+        hasOutputKey,
+        ...(hasOutputKey ? { outputValueType: record.output === null ? 'null' : typeof record.output } : {}),
+        keyCount,
+      };
+    }
+    return { bodyLength: rawText.length, payloadShape: 'text', hasOutputKey: false };
+  } catch {
+    if (/^<!doctype\s+html|^<html[\s>]/i.test(trimmed)) {
+      return { bodyLength: rawText.length, payloadShape: 'html', hasOutputKey: false };
+    }
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return { bodyLength: rawText.length, payloadShape: 'invalid_json', hasOutputKey: false };
+    }
+    return { bodyLength: rawText.length, payloadShape: 'text', hasOutputKey: false };
+  }
+}
+
 /**
  * Parses Activepieces webhook responses across common return formats:
- * - Standard JSON object ({ reply }, { output }, { text }, { response }, { message }, { body }, { data })
- * - JSON array wrapper ([{ reply }] or [{ output }])
+ * - Standard JSON object ({ output }, { reply }, { text }, { response }, { message }, { body }, { data })
+ * - JSON array wrapper ([{ output }] or [{ reply }])
  * - Streaming NDJSON lines ({ type: "item", content: "..." })
  * - Plain text response (rejects raw HTML error pages)
  */
-function parseActivepiecesChatResponseText(rawText: string): string | null {
+export function parseActivepiecesChatResponseText(rawText: string): string | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
@@ -801,8 +903,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const chatWebhookUrl = getChatWebhookUrl();
-    if (!chatWebhookUrl) {
+    const chatTarget = getChatWebhookTarget();
+    if (!chatTarget) {
       res.status(503).json({
         success: false,
         code: 'CHAT_UNAVAILABLE',
@@ -813,9 +915,10 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45_000);
+    const startedAt = Date.now();
 
     try {
-      const chatResponse = await fetch(chatWebhookUrl, {
+      const chatResponse = await fetch(chatTarget.url, {
         method: 'POST',
         headers: buildActivepiecesHeaders(),
         body: JSON.stringify({
@@ -828,7 +931,19 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       clearTimeout(timeoutId);
 
       const responseText = await chatResponse.text();
+      const durationMs = Date.now() - startedAt;
+      const contentType = sanitizeContentType(chatResponse.headers.get('content-type'));
+      const baseDiag = {
+        status: chatResponse.status,
+        contentType,
+        bodyLength: responseText.length,
+        durationMs,
+        host: chatTarget.host,
+        usedSyncSuffix: chatTarget.usedSyncSuffix,
+      };
+
       if (chatResponse.status === 429) {
+        console.warn('Companion chat upstream rate limited', baseDiag);
         res.status(429).json({
           success: false,
           code: 'RATE_LIMITED',
@@ -838,8 +953,19 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         return;
       }
 
+      if (chatResponse.status === 408 || chatResponse.status === 504) {
+        console.error('Companion chat upstream timed out', baseDiag);
+        res.status(504).json({
+          success: false,
+          code: 'TIMEOUT',
+          error:
+            'That took a little longer than expected. Please tap retry whenever you feel ready. 🌿',
+        });
+        return;
+      }
+
       if (!chatResponse.ok) {
-        console.error(`Companion chat upstream returned HTTP ${chatResponse.status}`);
+        console.error(`Companion chat upstream returned HTTP ${chatResponse.status}`, baseDiag);
         res.status(502).json({
           success: false,
           code: 'UPSTREAM_ERROR',
@@ -851,7 +977,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
       const reply = parseActivepiecesChatResponseText(responseText);
       if (!reply) {
-        console.error('Companion chat upstream returned an empty or unreadable payload');
+        const payloadDiag = inspectChatPayloadDiagnostics(responseText);
+        console.error('Companion chat upstream returned an empty or unreadable payload', {
+          ...baseDiag,
+          ...payloadDiag,
+        });
         res.status(502).json({
           success: false,
           code: 'EMPTY_REPLY',
@@ -868,9 +998,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       });
     } catch (err) {
       clearTimeout(timeoutId);
+      const durationMs = Date.now() - startedAt;
       const isTimeout = err instanceof Error && err.name === 'AbortError';
       console.error(
-        `Companion chat request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`
+        `Companion chat request failed (${isTimeout ? 'timeout' : err instanceof Error ? err.name : 'error'})`,
+        {
+          durationMs,
+          host: chatTarget.host,
+          usedSyncSuffix: chatTarget.usedSyncSuffix,
+        }
       );
       res.status(isTimeout ? 504 : 502).json({
         success: false,
