@@ -95,7 +95,7 @@ function MindScopeHome() {
   // Single authoritative slow-breathing state at root — continues smoothly across scrolling
   const slowBreathing = useSlowBreathing(performanceBudget.breathingProgressStep);
   // Single authoritative MindScope Companion chat instance shared by both girl & navbar
-  const companionChat = useCompanionChat(user?.id ?? null);
+  const companionChat = useCompanionChat(user?.id ?? null, authStatus);
 
   useEffect(() => {
     if (window.location.hash !== '#scene-assessment') return;
@@ -413,7 +413,6 @@ function MindScopeHome() {
       await signOut();
       clearAssessmentDraft();
       companionChat.closeChat();
-      companionChat.startNewConversation();
       setHasMountedChat(false);
     } catch (error) {
       setAccountNotice(

@@ -29,13 +29,78 @@ const COMPANION_TIMEOUT_MESSAGE =
 const COMPANION_UNAVAILABLE_MESSAGE =
   'Companion chat is resting right now. Please check back in a little while. 🌿';
 
+export type CompanionAuthStatus = 'loading' | 'ready' | 'unavailable';
+
 const CLIENT_CHAT_TIMEOUT_MS = 50_000;
+const CHAT_SESSION_STORAGE_KEY = 'mindscope_chat_session_v1';
+const VALID_SESSION_ID_PATTERN = /^mindscope_[A-Za-z0-9_-]{8,128}$/;
+
+interface StoredChatSession {
+  userId: string;
+  sessionId: string;
+}
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `mindscope_${crypto.randomUUID().replace(/-/g, '')}`;
   }
   return `mindscope_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function clearStoredSessionId(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(CHAT_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors (private browsing / restricted iframes)
+  }
+}
+
+function readStoredSessionId(userId: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredChatSession> | null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.userId !== 'string' ||
+      typeof parsed.sessionId !== 'string'
+    ) {
+      clearStoredSessionId();
+      return null;
+    }
+    const storedUserId = parsed.userId.trim();
+    const storedSessionId = parsed.sessionId.trim();
+    if (storedUserId !== userId || !VALID_SESSION_ID_PATTERN.test(storedSessionId)) {
+      clearStoredSessionId();
+      return null;
+    }
+    return storedSessionId;
+  } catch {
+    clearStoredSessionId();
+    return null;
+  }
+}
+
+function writeStoredSessionId(userId: string, sessionId: string): void {
+  if (typeof window === 'undefined') return;
+  if (!userId || !VALID_SESSION_ID_PATTERN.test(sessionId)) return;
+  try {
+    const payload: StoredChatSession = { userId, sessionId };
+    window.sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / privacy mode errors gracefully
+  }
+}
+
+function getOrCreateUserSessionId(userId: string): string {
+  const existing = readStoredSessionId(userId);
+  if (existing) return existing;
+  const created = createSessionId();
+  writeStoredSessionId(userId, created);
+  return created;
 }
 
 function createWelcomeMessage(): ChatMessage {
@@ -83,20 +148,27 @@ export interface CompanionChatController {
 
 /**
  * Single authoritative chat controller shared by both the interactive girl mascot
- * and the navbar "Chat" entry point. Preserves sessionId and full conversation
- * history across close/reopen cycles and guards every async update against
- * race conditions via monotonic request tokens + session ID checks.
+ * and the navbar "Chat" entry point. Preserves the authenticated user's sessionId
+ * in sessionStorage across page refreshes (never storing chat messages), clears it
+ * on logout or account switching, and guards every async update against race
+ * conditions via monotonic request tokens + session/owner checks.
  */
-export function useCompanionChat(userId?: string | null): CompanionChatController {
+export function useCompanionChat(
+  userId?: string | null,
+  authStatus?: CompanionAuthStatus
+): CompanionChatController {
+  const normalizedUserId = userId?.trim() ? userId.trim() : null;
   const [isOpen, setIsOpen] = useState(false);
-  const [sessionId, setSessionId] = useState<string>(() => createSessionId());
+  const [sessionId, setSessionId] = useState<string>(() =>
+    normalizedUserId ? getOrCreateUserSessionId(normalizedUserId) : ''
+  );
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createWelcomeMessage()]);
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>('unknown');
 
   const sessionIdRef = useRef(sessionId);
-  const ownerUserIdRef = useRef<string | null>(userId ?? null);
+  const ownerUserIdRef = useRef<string | null>(normalizedUserId);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -138,12 +210,24 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
   const dispatchToAgent = useCallback(async (text: string, messageId: string): Promise<boolean> => {
     if (inFlightRef.current) return false;
 
+    const activeUserId = ownerUserIdRef.current;
+    if (!activeUserId) return false;
+
+    let activeSessionId = sessionIdRef.current;
+    if (!activeSessionId) {
+      activeSessionId = getOrCreateUserSessionId(activeUserId);
+      sessionIdRef.current = activeSessionId;
+      if (mountedRef.current) {
+        setSessionId(activeSessionId);
+      }
+    }
+
     const requestId = ++activeRequestIdRef.current;
-    const activeSessionId = sessionIdRef.current;
     const isStillCurrent = () =>
       mountedRef.current &&
       requestId === activeRequestIdRef.current &&
-      activeSessionId === sessionIdRef.current;
+      activeSessionId === sessionIdRef.current &&
+      activeUserId === ownerUserIdRef.current;
 
     // Detect explicit browser offline state immediately without leaving UI stuck
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -273,7 +357,9 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
   const sendMessage = useCallback(
     async (rawText: string): Promise<boolean> => {
       const text = rawText.trim();
-      if (!text || text.length > 2000 || inFlightRef.current) return false;
+      if (!text || text.length > 2000 || inFlightRef.current || !ownerUserIdRef.current) {
+        return false;
+      }
 
       const userMessageId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const userMessage: ChatMessage = {
@@ -305,7 +391,7 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     [dispatchToAgent]
   );
 
-  const startNewConversation = useCallback(() => {
+  const resetConversationState = useCallback((nextSession: string) => {
     // Advance monotonic request token FIRST so any settling older promise becomes a no-op
     activeRequestIdRef.current += 1;
     if (timeoutRef.current !== null) {
@@ -318,7 +404,6 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     }
     inFlightRef.current = false;
 
-    const nextSession = createSessionId();
     sessionIdRef.current = nextSession;
     setSessionId(nextSession);
     setMessages([createWelcomeMessage()]);
@@ -327,16 +412,63 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     setConnectionState('unknown');
   }, []);
 
+  const startNewConversation = useCallback(() => {
+    const activeUserId = ownerUserIdRef.current;
+    if (!activeUserId) {
+      clearStoredSessionId();
+      resetConversationState('');
+      return;
+    }
+
+    const nextSession = createSessionId();
+    writeStoredSessionId(activeUserId, nextSession);
+    resetConversationState(nextSession);
+  }, [resetConversationState]);
+
   useEffect(() => {
-    const normalizedUserId = userId ?? null;
-    if (ownerUserIdRef.current !== normalizedUserId) {
-      ownerUserIdRef.current = normalizedUserId;
-      startNewConversation();
-      if (!normalizedUserId) {
+    // Never clear or reset a valid stored session while auth is still loading or unavailable
+    if (authStatus === 'loading' || authStatus === 'unavailable') {
+      return;
+    }
+
+    const previousUserId = ownerUserIdRef.current;
+
+    if (!normalizedUserId) {
+      // Clear stored session only when confirmed signed out (explicit 'ready') or after an active user logs out
+      if (authStatus === 'ready' || previousUserId !== null) {
+        ownerUserIdRef.current = null;
+        clearStoredSessionId();
+        if (previousUserId !== null || sessionIdRef.current !== '' || inFlightRef.current) {
+          resetConversationState('');
+        }
         setIsOpen(false);
       }
+      return;
     }
-  }, [userId, startNewConversation]);
+
+    if (previousUserId !== normalizedUserId) {
+      ownerUserIdRef.current = normalizedUserId;
+      if (previousUserId !== null) {
+        // Account switch: clear the previous user's session ID and start clean for the new user
+        clearStoredSessionId();
+        const nextSession = createSessionId();
+        writeStoredSessionId(normalizedUserId, nextSession);
+        resetConversationState(nextSession);
+        setIsOpen(false);
+      } else {
+        // Auth resolved after mount/refresh: restore the user's stored session ID if valid
+        const restoredSession = getOrCreateUserSessionId(normalizedUserId);
+        if (sessionIdRef.current !== restoredSession) {
+          sessionIdRef.current = restoredSession;
+          setSessionId(restoredSession);
+        }
+      }
+    } else if (!sessionIdRef.current) {
+      const restoredSession = getOrCreateUserSessionId(normalizedUserId);
+      sessionIdRef.current = restoredSession;
+      setSessionId(restoredSession);
+    }
+  }, [authStatus, normalizedUserId, resetConversationState]);
 
   return {
     isOpen,
