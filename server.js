@@ -1755,9 +1755,8 @@ async function createApp(options = {}) {
         method: "POST",
         headers: buildActivepiecesHeaders(),
         body: JSON.stringify({
-          action: "sendMessage",
-          sessionId: rawSessionId,
-          chatInput: rawInput
+          chatInput: rawInput,
+          sessionId: rawSessionId
         }),
         signal: controller.signal
       });

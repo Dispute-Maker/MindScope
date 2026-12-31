@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/server/auth.test.ts src/server/auth.integration.test.ts"
+    "test": "tsx --test src/server/auth.test.ts src/server/vercelRouting.test.ts src/server/auth.integration.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
