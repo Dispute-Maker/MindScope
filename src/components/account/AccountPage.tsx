@@ -11,7 +11,6 @@ import {
   LogOut,
   Mail,
   Settings,
-  ShieldCheck,
   User,
 } from 'lucide-react';
 import {
@@ -128,7 +127,6 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
   const [nameError, setNameError] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [artworkFailed, setArtworkFailed] = useState(false);
 
   const authNotice = authNoticeMessage(new URLSearchParams(window.location.search).get('authNotice'));
@@ -177,13 +175,6 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
     } finally {
       setSavingProfile(false);
     }
-  }
-
-  function handleLinkGoogle() {
-    if (linkingGoogle) return;
-    setLinkingGoogle(true);
-    const query = new URLSearchParams({ intent: 'link', returnTo: '/settings' });
-    window.location.assign(`/api/auth/google?${query.toString()}`);
   }
 
   useEffect(() => {
@@ -432,134 +423,74 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
               {heading}
             </h1>
 
-            {/* Side-by-side compact settings cards on desktop */}
-            <div className="grid gap-3.5 md:grid-cols-12">
-              {/* Card 1: Personal information */}
-              <section
-                aria-labelledby="settings-personal-heading"
-                className="storybook-sheet relative overflow-hidden p-4 sm:p-5 md:col-span-7"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e7eedb] text-[#4d5f39]">
-                    <User size={16} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <h2
-                    id="settings-personal-heading"
-                    className="font-editorial text-lg text-[#2c251f]"
+            {/* Personal information card */}
+            <section
+              aria-labelledby="settings-personal-heading"
+              className="storybook-sheet relative overflow-hidden p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e7eedb] text-[#4d5f39]">
+                  <User size={16} strokeWidth={1.75} aria-hidden="true" />
+                </span>
+                <h2
+                  id="settings-personal-heading"
+                  className="font-editorial text-lg text-[#2c251f]"
+                >
+                  Personal information
+                </h2>
+              </div>
+
+              <form onSubmit={(event) => void handleProfileSave(event)} noValidate className="mt-3.5">
+                <label htmlFor="settings-display-name" className="auth-label text-xs">
+                  Display name
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    id="settings-display-name"
+                    type="text"
+                    autoComplete="name"
+                    disabled={savingProfile}
+                    maxLength={100}
+                    value={displayName}
+                    onChange={(event) => {
+                      setDisplayName(event.target.value);
+                      if (nameError) setNameError(null);
+                      if (saveMessage) setSaveMessage(null);
+                    }}
+                    aria-invalid={Boolean(nameError)}
+                    className={`auth-input mt-0 min-h-[42px] flex-1 py-2 text-sm ${nameError ? 'auth-input-error' : ''}`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingProfile || displayName.trim() === user.name}
+                    className="auth-primary-button min-h-[42px] shrink-0 cursor-pointer px-4 py-2 text-xs sm:text-sm"
                   >
-                    Personal information
-                  </h2>
+                    {savingProfile ? (
+                      <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <span>Save</span>
+                    )}
+                  </button>
                 </div>
 
-                <form onSubmit={(event) => void handleProfileSave(event)} noValidate className="mt-3.5">
-                  <label htmlFor="settings-display-name" className="auth-label text-xs">
-                    Display name
-                  </label>
-                  <div className="mt-1 flex items-center gap-2">
-                    <input
-                      id="settings-display-name"
-                      type="text"
-                      autoComplete="name"
-                      disabled={savingProfile}
-                      maxLength={100}
-                      value={displayName}
-                      onChange={(event) => {
-                        setDisplayName(event.target.value);
-                        if (nameError) setNameError(null);
-                        if (saveMessage) setSaveMessage(null);
-                      }}
-                      aria-invalid={Boolean(nameError)}
-                      className={`auth-input mt-0 min-h-[42px] flex-1 py-2 text-sm ${nameError ? 'auth-input-error' : ''}`}
-                    />
-                    <button
-                      type="submit"
-                      disabled={savingProfile || displayName.trim() === user.name}
-                      className="auth-primary-button min-h-[42px] shrink-0 cursor-pointer px-4 py-2 text-xs sm:text-sm"
-                    >
-                      {savingProfile ? (
-                        <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <span>Save</span>
-                      )}
-                    </button>
-                  </div>
+                <p className="mt-2 truncate text-xs text-[#6b5d54]">{user.email}</p>
 
-                  <p className="mt-2 truncate text-xs text-[#6b5d54]">{user.email}</p>
-
-                  {nameError && (
-                    <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#9c4c47]">
-                      <AlertCircle size={13} aria-hidden="true" />
-                      <span>{nameError}</span>
-                    </p>
-                  )}
-                  {saveMessage && (
-                    <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-[#3b5723]">
-                      <CheckCircle2 size={13} aria-hidden="true" />
-                      <span>{saveMessage}</span>
-                    </p>
-                  )}
-                </form>
-              </section>
-
-              {/* Card 2: Connected Google account */}
-              <section
-                aria-labelledby="settings-google-heading"
-                className="storybook-sheet flex flex-col justify-between p-4 sm:p-5 md:col-span-5"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f1ebdc] text-[#5c5047]">
-                    <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <h2
-                    id="settings-google-heading"
-                    className="font-editorial text-lg text-[#2c251f]"
-                  >
-                    Google account
-                  </h2>
-                </div>
-
-                <div className="mt-3">
-                  <p className="text-xs leading-relaxed text-[#6b5d54]">
-                    {user.hasGoogleLinked
-                      ? 'Synced for quick sign-in & avatar.'
-                      : 'Link Google for easy one-tap sign-in.'}
+                {nameError && (
+                  <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#9c4c47]">
+                    <AlertCircle size={13} aria-hidden="true" />
+                    <span>{nameError}</span>
                   </p>
+                )}
+                {saveMessage && (
+                  <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-[#3b5723]">
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    <span>{saveMessage}</span>
+                  </p>
+                )}
+              </form>
+            </section>
 
-                  {user.hasGoogleLinked ? (
-                    <div className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[#3b5723]">
-                      <CheckCircle2 size={16} aria-hidden="true" />
-                      <span>Connected</span>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={linkingGoogle}
-                      onClick={handleLinkGoogle}
-                      className="auth-google-button mt-3 min-h-[40px] cursor-pointer py-1.5 text-xs sm:text-sm"
-                    >
-                      {linkingGoogle ? (
-                        <>
-                          <LoaderCircle size={15} className="animate-spin text-[#5e6f49]" aria-hidden="true" />
-                          <span>Connecting…</span>
-                        </>
-                      ) : (
-                        <>
-                          <svg aria-hidden="true" viewBox="0 0 48 48" className="h-4 w-4 shrink-0">
-                            <path fill="#4285F4" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.148 5.851l6.508 5.04C41.502 34.648 44 29.702 44 24c0-1.341-.138-2.65-.389-3.917Z" />
-                            <path fill="#34A853" d="M24 44c5.4 0 9.92-1.79 13.227-4.85l-6.508-5.04c-1.79 1.2-4.08 1.92-6.719 1.92-5.17 0-9.56-3.49-11.13-8.19l-6.69 5.16C9.44 39.6 16.2 44 24 44Z" />
-                            <path fill="#FBBC05" d="M12.87 27.84a12.08 12.08 0 0 1 0-7.68l-6.69-5.16a20 20 0 0 0 0 18l6.69-5.16Z" />
-                            <path fill="#EA4335" d="M24 12.08c2.94 0 5.58 1.01 7.66 3l5.73-5.73C33.92 6.02 29.4 4 24 4 16.2 4 9.44 8.4 6.18 15l6.69 5.16c1.57-4.7 5.96-8.08 11.13-8.08Z" />
-                          </svg>
-                          <span>Link Google</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              </section>
-            </div>
-
-            {/* Card 3: Compact About MindScope note from Khushi & Sheru */}
+            {/* About MindScope note from Khushi & Sheru */}
             <section
               aria-labelledby="settings-about-heading"
               className="storybook-sheet relative overflow-hidden p-5 sm:p-6"
@@ -572,17 +503,24 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
 
               <div className="relative grid items-center gap-4 sm:gap-6 md:grid-cols-12">
                 <div className="order-2 md:order-1 md:col-span-8">
-                  <p className="font-handwritten text-lg leading-none text-[#5e6f49]">About MindScope</p>
                   <h2
                     id="settings-about-heading"
-                    className="font-editorial mt-1 text-xl leading-snug text-[#2c251f] sm:text-[22px]"
+                    className="font-handwritten text-xl leading-none text-[#5e6f49]"
                   >
-                    A little note from Khushi 🌿
+                    About MindScope
                   </h2>
 
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#4b4139]">
-                    “MindScope is a gentle space to pause, reflect, and take things one day at a time. With Sheru by my side, I’m here to listen—no need to have it all figured out. I’m glad you’re here. 💛”
-                  </p>
+                  <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-[#4b4139]">
+                    <p>
+                      Hi, I’m Khushi! When I was little, school stress and mountains of homework often overwhelmed me. My best listener? My puppy Sheru — though his advice was mostly “woof.” 🐶
+                    </p>
+                    <p>
+                      That’s what inspired me to create MindScope — a little space where you can share your feelings, relax, and feel heard without judgment.
+                    </p>
+                    <p className="font-medium text-[#3b332c]">
+                      Sheru and I are always here for you. 💛
+                    </p>
+                  </div>
                 </div>
 
                 <div className="order-1 flex justify-center md:order-2 md:col-span-4">
