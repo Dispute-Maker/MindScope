@@ -38,6 +38,33 @@ function createSessionId(): string {
   return `mindscope_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
+// Tab-scoped IDs only; chat content remains in memory on the client.
+function sessionStorageKey(userId: string): string {
+  return `mindscope_chat_session:${userId}`;
+}
+
+function readSessionId(userId?: string | null): string {
+  if (userId && typeof window !== 'undefined') {
+    try {
+      const saved = window.sessionStorage.getItem(sessionStorageKey(userId));
+      if (saved && /^mindscope_[a-z0-9_]+$/i.test(saved)) return saved;
+    } catch {
+      // Storage may be unavailable; continue with an in-memory session.
+    }
+  }
+  return createSessionId();
+}
+
+function saveSessionId(userId: string | null, id: string): void {
+  if (!userId || typeof window === 'undefined') return;
+  try { window.sessionStorage.setItem(sessionStorageKey(userId), id); } catch { /* optional storage */ }
+}
+
+function clearSessionId(userId: string | null): void {
+  if (!userId || typeof window === 'undefined') return;
+  try { window.sessionStorage.removeItem(sessionStorageKey(userId)); } catch { /* optional storage */ }
+}
+
 function createWelcomeMessage(): ChatMessage {
   return {
     id: `welcome_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -89,7 +116,7 @@ export interface CompanionChatController {
  */
 export function useCompanionChat(userId?: string | null): CompanionChatController {
   const [isOpen, setIsOpen] = useState(false);
-  const [sessionId, setSessionId] = useState<string>(() => createSessionId());
+  const [sessionId, setSessionId] = useState<string>(() => readSessionId(userId));
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createWelcomeMessage()]);
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -305,7 +332,7 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     [dispatchToAgent]
   );
 
-  const startNewConversation = useCallback(() => {
+  const resetConversation = useCallback((restore: boolean, owner: string | null) => {
     // Advance monotonic request token FIRST so any settling older promise becomes a no-op
     activeRequestIdRef.current += 1;
     if (timeoutRef.current !== null) {
@@ -318,7 +345,8 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     }
     inFlightRef.current = false;
 
-    const nextSession = createSessionId();
+    const nextSession = restore ? readSessionId(owner) : createSessionId();
+    saveSessionId(owner, nextSession);
     sessionIdRef.current = nextSession;
     setSessionId(nextSession);
     setMessages([createWelcomeMessage()]);
@@ -327,16 +355,22 @@ export function useCompanionChat(userId?: string | null): CompanionChatControlle
     setConnectionState('unknown');
   }, []);
 
+  const startNewConversation = useCallback(() => {
+    resetConversation(false, ownerUserIdRef.current);
+  }, [resetConversation]);
+
   useEffect(() => {
     const normalizedUserId = userId ?? null;
-    if (ownerUserIdRef.current !== normalizedUserId) {
+    const previousUserId = ownerUserIdRef.current;
+    if (previousUserId !== normalizedUserId) {
+      clearSessionId(previousUserId);
       ownerUserIdRef.current = normalizedUserId;
-      startNewConversation();
-      if (!normalizedUserId) {
-        setIsOpen(false);
-      }
+      resetConversation(true, normalizedUserId);
+      if (!normalizedUserId) setIsOpen(false);
+    } else {
+      saveSessionId(normalizedUserId, sessionIdRef.current);
     }
-  }, [userId, startNewConversation]);
+  }, [userId, resetConversation]);
 
   return {
     isOpen,
