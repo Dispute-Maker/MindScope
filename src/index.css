@@ -48,6 +48,134 @@
   }
 }
 
+.auth-label {
+  display: block;
+  color: #55483e;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.auth-input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 0.45rem;
+  border: 1px solid rgba(104, 86, 68, 0.23);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.68);
+  padding: 0.7rem 0.85rem;
+  color: #332b25;
+  font: inherit;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.auth-input:focus {
+  border-color: #82936a;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 3px rgba(158, 173, 125, 0.2);
+}
+
+.auth-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.auth-password-field {
+  position: relative;
+  display: block;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.8rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  transform: translateY(-35%);
+  border-radius: 8px;
+  color: #75685d;
+}
+
+.auth-password-toggle:hover {
+  background: rgba(114, 129, 91, 0.1);
+  color: #4d5f39;
+}
+
+.auth-google-button,
+.auth-primary-button,
+.auth-secondary-button {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 12px;
+  padding: 0.7rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.auth-google-button {
+  width: 100%;
+  border: 1px solid rgba(85, 72, 62, 0.2);
+  background: rgba(255, 255, 255, 0.78);
+  color: #332b25;
+  box-shadow: 0 2px 5px rgba(62, 50, 40, 0.05);
+}
+
+.auth-google-button:hover:not(:disabled) {
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(62, 50, 40, 0.1);
+}
+
+.auth-primary-button {
+  border: 1px solid #5d7046;
+  background: #64764d;
+  color: #fffdf7;
+  box-shadow: 0 3px 0 rgba(65, 79, 48, 0.12);
+}
+
+.auth-primary-button:hover:not(:disabled) {
+  background: #53653f;
+  transform: translateY(-1px);
+}
+
+.auth-secondary-button {
+  border: 1px solid rgba(91, 107, 69, 0.28);
+  background: rgba(255, 255, 255, 0.5);
+  color: #4d5f39;
+}
+
+.auth-secondary-button:hover:not(:disabled) {
+  background: rgba(238, 241, 229, 0.9);
+}
+
+.auth-google-button:disabled,
+.auth-primary-button:disabled,
+.auth-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.auth-text-button {
+  min-height: 42px;
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+  color: #80514c;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.auth-text-button:hover:not(:disabled) {
+  background: rgba(199, 134, 129, 0.1);
+}
+
 /* Pre-baked cold-press watercolor cotton paper grain (zero runtime SVG feTurbulence filter cost) */
 .watercolor-paper-grain {
   background-image: url("/paper-grain.png");

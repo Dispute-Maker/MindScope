@@ -6,6 +6,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import {
+  authUserId,
+  closeAuthConnections,
+  getAuthDatabase,
+  loadAuthSession,
+  registerAuthRoutes,
+  requireAuth,
+} from './src/server/auth.ts';
+import {
+  findWellnessRecord,
+  listWellnessRecords,
+  saveWellnessRecord,
+  wellnessAssessmentSummary,
+  wellnessRecordSummary,
+} from './src/server/ownedData.ts';
+import {
   ASSESSMENT_QUESTIONS,
   DURATION_LABELS,
   buildGroundedReflection,
@@ -615,7 +630,7 @@ function isOriginAllowedForRequest(req: Request, origin: string): boolean {
   }
 }
 
-async function startServer() {
+export async function createApp(options: { serveFrontend?: boolean } = {}) {
   logStartupConfiguration();
 
   const app = express();
@@ -669,6 +684,8 @@ async function startServer() {
     next(err);
   });
 
+  registerAuthRoutes(app);
+
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ status: 'ok', service: 'mindscope' });
@@ -712,7 +729,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/chat', async (req, res) => {
+  app.post('/api/chat', loadAuthSession, requireAuth, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     const clientIp = req.ip || 'unknown';
@@ -844,7 +861,86 @@ async function startServer() {
     }
   });
 
-  app.post('/api/assessment', async (req, res) => {
+  app.get('/api/assessments', loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const records = await listWellnessRecords(await getAuthDatabase(), authUserId(req));
+      res.status(200).json({
+        success: true,
+        assessments: records.map(wellnessAssessmentSummary),
+      });
+    } catch {
+      console.error('Account assessment history lookup failed');
+      res.status(503).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Your assessment history is temporarily unavailable. Please try again shortly.',
+      });
+    }
+  });
+
+  app.get('/api/assessments/:id', loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const record = await findWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        req.params.id
+      );
+      if (!record) {
+        res.status(404).json({ success: false, code: 'NOT_FOUND', error: 'Assessment not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, assessment: wellnessAssessmentSummary(record) });
+    } catch {
+      console.error('Account assessment lookup failed');
+      res.status(503).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Your assessment is temporarily unavailable. Please try again shortly.',
+      });
+    }
+  });
+
+  app.get('/api/reports', loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const records = await listWellnessRecords(await getAuthDatabase(), authUserId(req));
+      res.status(200).json({ success: true, reports: records.map(wellnessRecordSummary) });
+    } catch {
+      console.error('Account report history lookup failed');
+      res.status(503).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Your report history is temporarily unavailable. Please try again shortly.',
+      });
+    }
+  });
+
+  app.get('/api/reports/:id', loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const record = await findWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        req.params.id
+      );
+      if (!record) {
+        res.status(404).json({ success: false, code: 'NOT_FOUND', error: 'Report not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, report: wellnessRecordSummary(record) });
+    } catch {
+      console.error('Account report lookup failed');
+      res.status(503).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Your report is temporarily unavailable. Please try again shortly.',
+      });
+    }
+  });
+
+  app.post('/api/assessment', loadAuthSession, requireAuth, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     const clientIp = req.ip || 'unknown';
@@ -940,6 +1036,23 @@ async function startServer() {
         'MindScope provides personal self-reflection only and is not a clinical or medical diagnosis.',
       generatedReflection: reflection,
     };
+
+    try {
+      await saveWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        answers,
+        reflection
+      );
+    } catch {
+      console.error('Account wellness record could not be saved');
+      res.status(503).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Your reflection could not be safely saved right now. Please try again shortly.',
+      });
+      return;
+    }
 
     const webhookUrl = VALIDATED_ASSESSMENT_WEBHOOK_URL;
     if (!webhookUrl) {
@@ -1048,53 +1161,55 @@ async function startServer() {
     });
   });
 
-  if (!IS_PRODUCTION) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    const indexHtmlPath = path.join(distPath, 'index.html');
+  if (options.serveFrontend !== false) {
+    if (!IS_PRODUCTION) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve(__dirname, 'dist');
+      const indexHtmlPath = path.join(distPath, 'index.html');
 
-    if (!fs.existsSync(indexHtmlPath)) {
-      console.error(
-        '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+      if (!fs.existsSync(indexHtmlPath)) {
+        console.error(
+          '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+        );
+        process.exit(1);
+      }
+
+      const cachedProductionHtml = buildProductionHtml(
+        fs.readFileSync(indexHtmlPath, 'utf-8'),
+        CONFIGURED_APP_URL
       );
-      process.exit(1);
+
+      // Long-lived immutable caching for Vite-hashed assets
+      app.use(
+        '/assets',
+        express.static(path.join(distPath, 'assets'), {
+          maxAge: '1y',
+          immutable: true,
+          index: false,
+        })
+      );
+
+      // Static files (favicons, OG image, etc.) without intercepting index.html
+      app.use(
+        express.static(distPath, {
+          index: false,
+          maxAge: '1d',
+        })
+      );
+
+      // SPA fallback for client routes (never interferes with /api/*)
+      app.get('*', (_req, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.status(200).send(cachedProductionHtml);
+      });
     }
-
-    const cachedProductionHtml = buildProductionHtml(
-      fs.readFileSync(indexHtmlPath, 'utf-8'),
-      CONFIGURED_APP_URL
-    );
-
-    // Long-lived immutable caching for Vite-hashed assets
-    app.use(
-      '/assets',
-      express.static(path.join(distPath, 'assets'), {
-        maxAge: '1y',
-        immutable: true,
-        index: false,
-      })
-    );
-
-    // Static files (favicons, OG image, etc.) without intercepting index.html
-    app.use(
-      express.static(distPath, {
-        index: false,
-        maxAge: '1d',
-      })
-    );
-
-    // SPA fallback for client routes (never interferes with /api/*)
-    app.get('*', (_req, res) => {
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.status(200).send(cachedProductionHtml);
-    });
   }
 
   // Final unexpected error handler
@@ -1108,6 +1223,11 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createApp();
   const server: http.Server = app.listen(PORT, '0.0.0.0', () => {
     console.log(
       `MindScope server listening on port ${PORT} (${IS_PRODUCTION ? 'production' : 'development'})`
@@ -1133,7 +1253,12 @@ async function startServer() {
         console.error('Error closing server:', closeErr.message);
         process.exit(1);
       }
-      process.exit(0);
+      void closeAuthConnections()
+        .then(() => process.exit(0))
+        .catch(() => {
+          console.error('Error closing authentication database connection.');
+          process.exit(1);
+        });
     });
   };
 
@@ -1141,7 +1266,9 @@ async function startServer() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start MindScope server:', err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  startServer().catch((err) => {
+    console.error('Failed to start MindScope server:', err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
+}

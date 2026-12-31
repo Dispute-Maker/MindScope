@@ -24,6 +24,9 @@ import { useSlowBreathing } from './hooks/useSlowBreathing';
 import { useCompanionChat } from './hooks/useCompanionChat';
 import { useAnimationLifecycle } from './hooks/useMobileAnimationManager';
 import { useAdaptivePerformance } from './hooks/useAdaptivePerformance';
+import { authNoticeMessage, redirectToSignIn, RequireAuth, signInUrl, useAuth } from './auth/AuthContext';
+import { AuthPage } from './components/auth/AuthPage';
+import { AccountPage } from './components/account/AccountPage';
 
 const WellnessAssessment = React.lazy(() =>
   import('./components/assessment/WellnessAssessment').then((m) => ({
@@ -51,7 +54,11 @@ function computeScrollZone(p: number): ScrollThoughtZone {
   return 'bottom';
 }
 
-export default function App() {
+function MindScopeHome() {
+  const { user, status: authStatus, signOut } = useAuth();
+  const [accountNotice, setAccountNotice] = useState<string | null>(() =>
+    authNoticeMessage(new URLSearchParams(window.location.search).get('authNotice'))
+  );
   const [reducedMotion, setReducedMotion] = useState(false);
   const [pageHidden, setPageHidden] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
@@ -81,6 +88,12 @@ export default function App() {
   const slowBreathing = useSlowBreathing(performanceBudget.breathingProgressStep);
   // Single authoritative MindScope Companion chat instance shared by both girl & navbar
   const companionChat = useCompanionChat();
+
+  useEffect(() => {
+    if (authStatus === 'ready' && !user && window.location.hash === '#scene-assessment') {
+      redirectToSignIn();
+    }
+  }, [authStatus, user]);
 
   const isBreathingOpen = slowBreathing.status !== 'idle';
 
@@ -334,10 +347,35 @@ export default function App() {
 
   const openCompanionChat = companionChat.openChat;
   const handleOpenCompanionChat = useCallback(() => {
+    if (authStatus !== 'ready') {
+      if (authStatus === 'unavailable') {
+        setAccountNotice('Your account is temporarily unavailable. Please try again shortly.');
+      }
+      return;
+    }
+    if (!user) {
+      redirectToSignIn('/');
+      return;
+    }
     setIntroPhase((prev) => (prev === 3 ? prev : 3));
     setHasMountedChat(true);
     openCompanionChat();
-  }, [openCompanionChat]);
+  }, [authStatus, openCompanionChat, user]);
+
+  const handleOpenAssessment = useCallback(() => {
+    if (authStatus !== 'ready') {
+      if (authStatus === 'unavailable') {
+        setAccountNotice('Your account is temporarily unavailable. Please try again shortly.');
+      }
+      return;
+    }
+    if (!user) {
+      redirectToSignIn('/#scene-assessment');
+      return;
+    }
+    window.history.replaceState(null, '', '/#scene-assessment');
+    scrollToSection('scene-assessment');
+  }, [authStatus, scrollToSection, user]);
 
   const isMiniControllerEligible =
     slowBreathing.status === 'active' || slowBreathing.status === 'paused';
@@ -366,6 +404,22 @@ export default function App() {
   );
 
   const showScrollCue = introPhase >= 3 && isScrollCueVisible && !isBreathingOpen;
+
+  const handleSignOut = useCallback(async () => {
+    setAccountNotice(null);
+    try {
+      await signOut();
+      companionChat.closeChat();
+      companionChat.startNewConversation();
+      setHasMountedChat(false);
+    } catch (error) {
+      setAccountNotice(
+        error instanceof Error
+          ? error.message
+          : 'Sign-out is temporarily unavailable. Your session has not been changed.'
+      );
+    }
+  }, [companionChat, signOut]);
 
   return (
     <div
@@ -460,12 +514,42 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => scrollToSection('scene-assessment')}
+              onClick={handleOpenAssessment}
               className="btn-storybook btn-storybook-sage btn-shape-b min-h-[32px] shrink-0 gap-1 px-2.5 py-1 text-[11px] font-medium sm:min-h-[42px] sm:gap-1.5 sm:px-5 sm:py-2 sm:text-sm"
             >
               <Brain className="h-3 w-3 shrink-0 opacity-90 sm:h-3.5 sm:w-3.5" strokeWidth={1.65} aria-hidden="true" />
               <span>Reflect</span>
             </button>
+            {user ? (
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <a
+                  href="/profile"
+                  className="max-w-[76px] truncate text-[10px] font-semibold text-[#4d5f39] hover:underline sm:max-w-[140px] sm:text-sm"
+                  aria-label={`Profile for ${user.name}`}
+                  title={user.email}
+                >
+                  {user.name.split(/\s+/)[0]}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[30px] shrink-0 px-2 text-[10px] sm:min-h-[38px] sm:px-3 sm:text-xs"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : authStatus === 'unavailable' ? (
+              <span className="max-w-[92px] text-right text-[9px] leading-tight text-[#80514c] sm:max-w-none sm:text-xs">
+                Account unavailable
+              </span>
+            ) : (
+              <a
+                href="/signin"
+                className="btn-storybook btn-storybook-brand btn-shape-a min-h-[30px] shrink-0 px-2 text-[10px] sm:min-h-[38px] sm:px-3 sm:text-xs"
+              >
+                Sign in
+              </a>
+            )}
           </nav>
         </div>
 
@@ -477,6 +561,14 @@ export default function App() {
         >
           <SketchDivider color="rgba(92, 77, 65, 0.24)" />
         </div>
+        {accountNotice && (
+          <p
+            role="status"
+            className="mx-auto max-w-6xl px-4 pb-2 text-center text-xs text-[#754845] sm:text-sm"
+          >
+            {accountNotice}
+          </p>
+        )}
       </header>
 
       {/* Main content */}
@@ -597,15 +689,40 @@ export default function App() {
 
           <div className="mx-auto grid w-full max-w-6xl items-start lg:grid-cols-12">
             <div className="pointer-events-auto min-w-0 lg:col-span-8">
-              <Suspense
-                fallback={
-                  <div className="storybook-sheet flex min-h-[380px] items-center justify-center p-6 text-sm text-[#6b5d54] sm:min-h-[420px]">
-                    Opening your reflection space…
-                  </div>
-                }
-              >
-                <WellnessAssessment />
-              </Suspense>
+              {user ? (
+                <Suspense
+                  fallback={
+                    <div className="storybook-sheet flex min-h-[380px] items-center justify-center p-6 text-sm text-[#6b5d54] sm:min-h-[420px]">
+                      Opening your reflection space…
+                    </div>
+                  }
+                >
+                  <WellnessAssessment />
+                </Suspense>
+              ) : authStatus === 'unavailable' ? (
+                <div className="storybook-sheet p-6 text-center text-sm text-[#754845]" role="status">
+                  Sign-in is temporarily unavailable. Your personal reflections remain protected.
+                </div>
+              ) : authStatus === 'loading' ? (
+                <div className="storybook-sheet p-6 text-center text-sm text-[#6b5d54]" role="status">
+                  Checking your account…
+                </div>
+              ) : (
+                <div className="storybook-sheet p-6 text-center sm:p-8">
+                  <h2 className="font-editorial text-xl text-[#332b25]">
+                    A private space for your reflections
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[#6b5d54]">
+                    Sign in to create and revisit your personal assessments and on-page reports.
+                  </p>
+                  <a
+                    href={signInUrl('/#scene-assessment')}
+                    className="auth-primary-button mt-5 inline-flex"
+                  >
+                    Sign in to reflect
+                  </a>
+                </div>
+              )}
             </div>
             {/* Preserves space for the right-side countryside scene beside the questionnaire */}
             <div className="hidden lg:col-span-4 lg:block" aria-hidden="true" />
@@ -729,11 +846,32 @@ export default function App() {
       </main>
 
       {/* Single shared MindScope Companion chat panel (lazy-loaded on first open) */}
-      {(hasMountedChat || companionChat.isOpen) && (
+      {user && (hasMountedChat || companionChat.isOpen) && (
         <Suspense fallback={null}>
           <CompanionChatWindow chat={companionChat} reducedMotion={reducedMotion} />
         </Suspense>
       )}
     </div>
   );
+}
+
+export default function App() {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (pathname === '/signin') return <AuthPage mode="signin" />;
+  if (pathname === '/signup') return <AuthPage mode="signup" />;
+  if (pathname === '/profile') {
+    return (
+      <RequireAuth>
+        <AccountPage mode="profile" />
+      </RequireAuth>
+    );
+  }
+  if (pathname === '/assessments' || pathname === '/reports') {
+    return (
+      <RequireAuth>
+        <AccountPage mode={pathname === '/assessments' ? 'assessments' : 'reports'} />
+      </RequireAuth>
+    );
+  }
+  return <MindScopeHome />;
 }

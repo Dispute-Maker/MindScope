@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { redirectToSignIn } from '../auth/AuthContext';
 
 export interface ChatMessage {
   id: string;
@@ -185,6 +186,11 @@ export function useCompanionChat(): CompanionChatController {
         }),
         signal: controller.signal,
       });
+
+      if (response.status === 401) {
+        redirectToSignIn();
+        return false;
+      }
 
       const data = (await response.json().catch(() => null)) as {
         success?: boolean;

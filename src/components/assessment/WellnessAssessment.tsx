@@ -19,6 +19,7 @@ import {
 } from '../../lib/assessmentData';
 import { CrisisSupportNotice } from './CrisisSupportNotice';
 import { SketchCornerSprig, SketchDivider, SketchFrame } from '../ui/ScribbleChrome';
+import { redirectToSignIn, useAuth } from '../../auth/AuthContext';
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 type EmailDeliveryStatus = 'sent' | 'pending' | 'failed';
@@ -63,12 +64,13 @@ const OPTION_SHAPE_CLASSES = [
 ] as const;
 
 export const WellnessAssessment: React.FC = React.memo(() => {
+  const { user } = useAuth();
   // Steps 0..11 = 11 questions + 1 dedicated safety check-in; Step 12 = Name, Email & Consent
   const totalSteps = ASSESSMENT_QUESTIONS.length + 1;
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<AssessmentAnswers>(INITIAL_ANSWERS);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(user?.name ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
   const [consent, setConsent] = useState(false);
 
   const [validationError, setValidationError] = useState('');
@@ -83,6 +85,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   const submittingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name);
+    setEmail(user.email);
+  }, [user]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -240,6 +248,11 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         }),
         signal: controller.signal,
       });
+
+      if (response.status === 401) {
+        redirectToSignIn();
+        return;
+      }
 
       const data = await response.json().catch(() => null);
       if (!mountedRef.current) return;

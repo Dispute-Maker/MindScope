@@ -6,6 +6,781 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GoogleGenAI } from "@google/genai";
 
+// src/server/auth.ts
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import session from "express-session";
+import MongoStore from "connect-mongo";
+import { MongoClient, ObjectId } from "mongodb";
+import passport from "passport";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+var SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
+var AUTH_USERS_COLLECTION = "authUsers";
+var SESSION_COLLECTION = "authSessions";
+var SIGN_IN_LIMIT = 12;
+var SIGN_UP_LIMIT = 8;
+var RATE_WINDOW_MS = 15 * 60 * 1e3;
+var DUMMY_SALT = "mindscope-auth-dummy-salt";
+var DUMMY_HASH = "0".repeat(128);
+async function checkRateLimit(db, req, scope, maximum) {
+  const config = configuration();
+  if (!config) throw new Error("AUTH_CONFIGURATION_MISSING");
+  const now = Date.now();
+  const windowStartMs = Math.floor(now / RATE_WINDOW_MS) * RATE_WINDOW_MS;
+  const windowStart = new Date(windowStartMs);
+  const key = createHmac("sha256", config.sessionSecret).update(`${scope}:${req.ip || "unknown"}`).digest("hex");
+  const filter = { key, windowStart };
+  const collection2 = db.collection("authRateLimits");
+  try {
+    await collection2.updateOne(
+      filter,
+      {
+        $inc: { count: 1 },
+        $setOnInsert: { key, windowStart, expiresAt: new Date(windowStartMs + RATE_WINDOW_MS) }
+      },
+      { upsert: true }
+    );
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    await collection2.updateOne(filter, { $inc: { count: 1 } });
+  }
+  const entry = await collection2.findOne(filter, { projection: { count: 1 } });
+  if (!entry) throw new Error("AUTH_RATE_LIMIT_UNAVAILABLE");
+  return {
+    allowed: entry.count <= maximum,
+    retryAfterSec: Math.max(1, Math.ceil((windowStartMs + RATE_WINDOW_MS - now) / 1e3))
+  };
+}
+var clientPromise = null;
+var databasePromise = null;
+var storePromise = null;
+var sessionMiddleware = null;
+function writeDiagnostic(event, details = {}) {
+  console.info(JSON.stringify({ level: "info", component: "auth", event, ...details }));
+}
+function configuration() {
+  const mongoUri = process.env.MONGODB_URI?.trim();
+  const databaseName = process.env.MONGODB_DB?.trim();
+  const sessionSecret = process.env.SESSION_SECRET?.trim();
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const appUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  const configuredCallbackUrl = process.env.GOOGLE_CALLBACK_URL?.trim() || (appUrl ? `${appUrl}/api/auth/google/callback` : "");
+  let googleCallbackUrl = "";
+  try {
+    const callbackUrl = new URL(configuredCallbackUrl);
+    if ((callbackUrl.protocol === "https:" || process.env.NODE_ENV !== "production" && callbackUrl.protocol === "http:") && !callbackUrl.username && !callbackUrl.password && !callbackUrl.hash) {
+      googleCallbackUrl = callbackUrl.toString();
+    }
+  } catch {
+    googleCallbackUrl = "";
+  }
+  if (!mongoUri || !databaseName || !sessionSecret || Buffer.byteLength(sessionSecret, "utf8") < 32) {
+    return null;
+  }
+  if (process.env.NODE_ENV === "production") {
+    try {
+      const mongoUrl = new URL(mongoUri);
+      const usesTls = mongoUrl.protocol === "mongodb+srv:" || mongoUrl.searchParams.get("tls") === "true" || mongoUrl.searchParams.get("ssl") === "true";
+      if (!usesTls) return null;
+    } catch {
+      return null;
+    }
+  }
+  return {
+    mongoUri,
+    databaseName,
+    sessionSecret,
+    googleClientId: googleClientId ?? "",
+    googleClientSecret: googleClientSecret ?? "",
+    googleCallbackUrl
+  };
+}
+function safeReturnTo(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (value.includes("\\") || value.includes("\r") || value.includes("\n")) return "/";
+  try {
+    const parsed = new URL(value, "https://mindscope.invalid");
+    return parsed.origin === "https://mindscope.invalid" ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/";
+  } catch {
+    return "/";
+  }
+}
+function isDuplicateKeyError(error) {
+  return Boolean(
+    error && typeof error === "object" && "code" in error && error.code === 11e3
+  );
+}
+function isSameOriginRequest(req) {
+  const origin = req.get("origin");
+  if (!origin) return req.get("sec-fetch-site") !== "cross-site";
+  try {
+    const originUrl = new URL(origin);
+    const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const requestHost = forwardedHost || req.get("host");
+    return Boolean(requestHost) && originUrl.host.toLowerCase() === requestHost?.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+function profileFor(user) {
+  return { id: user._id.toHexString(), name: user.name, email: user.email };
+}
+function isValidEmail(email) {
+  return email.length <= 254 && EMAIL_PATTERN.test(email);
+}
+function normalizeEmail(value) {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return isValidEmail(email) ? email : null;
+}
+function userCollection(db) {
+  return db.collection(AUTH_USERS_COLLECTION);
+}
+async function derivePassword(password, salt) {
+  return new Promise((resolve, reject) => {
+    scrypt(
+      password,
+      salt,
+      64,
+      { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 },
+      (error, derivedKey) => error ? reject(error) : resolve(derivedKey)
+    );
+  });
+}
+async function database() {
+  const config = configuration();
+  if (!config) throw new Error("AUTH_CONFIGURATION_MISSING");
+  if (!clientPromise) {
+    clientPromise = MongoClient.connect(config.mongoUri, {
+      serverSelectionTimeoutMS: 5e3,
+      connectTimeoutMS: 5e3,
+      maxPoolSize: 10
+    });
+    databasePromise = clientPromise.then(async (client) => {
+      const db = client.db(config.databaseName);
+      await Promise.all([
+        userCollection(db).createIndexes([
+          { key: { email: 1 }, name: "auth_email_unique", unique: true },
+          {
+            key: { googleSub: 1 },
+            name: "auth_google_sub_unique",
+            unique: true,
+            partialFilterExpression: { googleSub: { $type: "string" } }
+          }
+        ]),
+        db.collection("authRateLimits").createIndexes([
+          {
+            key: { key: 1, windowStart: 1 },
+            name: "auth_rate_window_unique",
+            unique: true
+          },
+          { key: { expiresAt: 1 }, name: "auth_rate_expiry", expireAfterSeconds: 0 }
+        ])
+      ]);
+      return db;
+    });
+    databasePromise.catch(async () => {
+      const failedClient = clientPromise;
+      clientPromise = null;
+      databasePromise = null;
+      storePromise = null;
+      sessionMiddleware = null;
+      try {
+        await (await failedClient)?.close();
+      } catch {
+        writeDiagnostic("database.connection_cleanup_failed");
+      }
+    });
+  }
+  if (!databasePromise) throw new Error("AUTH_DATABASE_UNAVAILABLE");
+  return databasePromise;
+}
+async function getSessionMiddleware() {
+  const config = configuration();
+  if (!config) throw new Error("AUTH_CONFIGURATION_MISSING");
+  await database();
+  const client = await clientPromise;
+  if (!client) throw new Error("AUTH_DATABASE_UNAVAILABLE");
+  if (!storePromise) {
+    storePromise = Promise.resolve(
+      MongoStore.create({
+        client,
+        dbName: config.databaseName,
+        collectionName: SESSION_COLLECTION,
+        ttl: Math.floor(SESSION_MAX_AGE_MS / 1e3),
+        touchAfter: 24 * 60 * 60
+      })
+    );
+  }
+  const store = await storePromise;
+  if (!sessionMiddleware) {
+    sessionMiddleware = session({
+      name: "mindscope.sid",
+      secret: config.sessionSecret,
+      store,
+      resave: false,
+      saveUninitialized: false,
+      proxy: process.env.NODE_ENV === "production",
+      cookie: {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: SESSION_MAX_AGE_MS,
+        path: "/"
+      }
+    });
+  }
+  return sessionMiddleware;
+}
+async function regenerateSession(req) {
+  const googleReturnTo = req.session.googleReturnTo;
+  const googleIntent = req.session.googleIntent;
+  const pendingGoogle = req.session.pendingGoogle;
+  await new Promise((resolve, reject) => {
+    req.session.regenerate((error) => error ? reject(error) : resolve());
+  });
+  req.session.googleReturnTo = googleReturnTo;
+  req.session.googleIntent = googleIntent;
+  req.session.pendingGoogle = pendingGoogle;
+}
+async function saveSession(req) {
+  await new Promise((resolve, reject) => {
+    req.session.save((error) => error ? reject(error) : resolve());
+  });
+}
+async function establishSession(req, user) {
+  await regenerateSession(req);
+  req.session.userId = user._id.toHexString();
+  await saveSession(req);
+}
+function redirectForAuth(req, notice) {
+  const returnTo = safeReturnTo(req.session.googleReturnTo);
+  req.session.googleReturnTo = void 0;
+  if (notice !== "google-link-required" && notice !== "google-link-sign-in") {
+    req.session.googleIntent = void 0;
+    req.session.pendingGoogle = void 0;
+  }
+  const target = returnTo === "/" ? "/signin" : returnTo;
+  if (!notice) return returnTo;
+  const parsed = new URL(target, "https://mindscope.invalid");
+  parsed.searchParams.set("authNotice", notice);
+  if (target === "/signin" && returnTo !== "/") parsed.searchParams.set("returnTo", returnTo);
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+function authFailure(res, error, operation) {
+  const code = error instanceof Error && /^AUTH_[A-Z_]+$/.test(error.message) ? error.message : "";
+  if (code === "AUTH_CONFIGURATION_MISSING") {
+    res.status(503).json({
+      success: false,
+      code: "SERVICE_UNAVAILABLE",
+      error: "Sign-in is temporarily unavailable. Please try again later."
+    });
+    return;
+  }
+  writeDiagnostic("request.failed", { operation, reason: code || "unexpected_error" });
+  res.status(503).json({
+    success: false,
+    code: "SERVICE_UNAVAILABLE",
+    error: "Sign-in is temporarily unavailable. Please try again later."
+  });
+}
+function googleIdentity(profile) {
+  const verifiedEmail = profile.emails?.find((entry) => entry.verified)?.value;
+  const email = normalizeEmail(verifiedEmail);
+  if (!email || !profile.id) return null;
+  const name = profile.displayName?.trim().slice(0, 100) || email.split("@")[0] || "MindScope member";
+  return { subject: profile.id, email, name };
+}
+async function linkGoogleIdentity(db, user, identity) {
+  if (user.email !== identity.email) return false;
+  const users = userCollection(db);
+  const owner = await users.findOne({ googleSub: identity.subject });
+  if (owner && !owner._id.equals(user._id)) return false;
+  const result = await users.updateOne(
+    {
+      _id: user._id,
+      $or: [
+        { googleSub: null },
+        { googleSub: { $exists: false } },
+        { googleSub: identity.subject }
+      ]
+    },
+    { $set: { googleSub: identity.subject, updatedAt: /* @__PURE__ */ new Date() } }
+  );
+  return result.matchedCount === 1;
+}
+async function findSessionUser(req, db) {
+  const id = req.session.userId;
+  if (!id || !ObjectId.isValid(id)) return null;
+  return userCollection(db).findOne({ _id: new ObjectId(id) });
+}
+async function completeGoogleLogin(req, res, db, identity) {
+  const users = userCollection(db);
+  const returnTo = safeReturnTo(req.session.googleReturnTo);
+  const intent = req.session.googleIntent ?? "login";
+  const signedInUser = await findSessionUser(req, db);
+  if (req.session.userId && !signedInUser) {
+    req.session.userId = void 0;
+  }
+  if (signedInUser) {
+    if (signedInUser.googleSub === identity.subject) {
+      res.redirect(303, redirectForAuth(req));
+      return;
+    }
+    if (signedInUser.googleSub && signedInUser.googleSub !== identity.subject) {
+      res.redirect(303, redirectForAuth(req, "google-link-conflict"));
+      return;
+    }
+    if (signedInUser.email !== identity.email) {
+      res.redirect(303, redirectForAuth(req, "google-email-mismatch"));
+      return;
+    }
+    if (!await linkGoogleIdentity(db, signedInUser, identity)) {
+      res.redirect(303, redirectForAuth(req, "google-link-conflict"));
+      return;
+    }
+    writeDiagnostic("google.account_linked");
+    res.redirect(303, redirectForAuth(req));
+    return;
+  }
+  const linkedUser = await users.findOne({ googleSub: identity.subject });
+  if (linkedUser) {
+    await establishSession(req, linkedUser);
+    writeDiagnostic("google.signin.success");
+    res.redirect(303, redirectForAuth(req));
+    return;
+  }
+  const existingEmailUser = await users.findOne({ email: identity.email });
+  if (intent === "link" || existingEmailUser) {
+    req.session.pendingGoogle = identity;
+    req.session.googleIntent = "link";
+    await saveSession(req);
+    res.redirect(
+      303,
+      redirectForAuth(
+        req,
+        intent === "link" ? "google-link-sign-in" : "google-link-required"
+      )
+    );
+    return;
+  }
+  const now = /* @__PURE__ */ new Date();
+  const newUser = {
+    _id: new ObjectId(),
+    name: identity.name,
+    email: identity.email,
+    passwordHash: null,
+    passwordSalt: null,
+    googleSub: identity.subject,
+    createdAt: now,
+    updatedAt: now
+  };
+  try {
+    await users.insertOne(newUser);
+    await establishSession(req, newUser);
+    writeDiagnostic("google.signup.success");
+    res.redirect(303, returnTo);
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    writeDiagnostic("google.account_creation_conflict");
+    res.redirect(303, redirectForAuth(req, "google-account-conflict"));
+  }
+}
+function unauthenticated(res) {
+  res.status(401).json({
+    success: false,
+    code: "UNAUTHENTICATED",
+    error: "Please sign in to continue."
+  });
+}
+function loadAuthSession(req, res, next) {
+  if (!isSameOriginRequest(req) && req.method !== "GET") {
+    res.status(403).json({ success: false, error: "This request could not be verified." });
+    return;
+  }
+  void getSessionMiddleware().then((middleware) => {
+    middleware(req, res, (error) => {
+      if (error) {
+        authFailure(res, error, "session");
+        return;
+      }
+      next();
+    });
+  }).catch((error) => authFailure(res, error, "session"));
+}
+function requireAuth(req, res, next) {
+  const userId = req.session?.userId;
+  if (!userId || !/^[a-f\d]{24}$/i.test(userId)) {
+    unauthenticated(res);
+    return;
+  }
+  void database().then((db) => userCollection(db).findOne({ _id: new ObjectId(userId) })).then((user) => {
+    if (!user) {
+      unauthenticated(res);
+      return;
+    }
+    req.authUserId = user._id;
+    next();
+  }).catch((error) => authFailure(res, error, "authorization"));
+}
+async function getAuthDatabase() {
+  return database();
+}
+function authUserId(req) {
+  if (!req.authUserId) {
+    throw new Error("AUTHENTICATED_USER_REQUIRED");
+  }
+  return req.authUserId;
+}
+function registerAuthRoutes(app) {
+  const googlePassport = new passport.Passport();
+  const config = configuration();
+  async function enforceRateLimit(req, res, scope, maximum) {
+    try {
+      const result = await checkRateLimit(await database(), req, scope, maximum);
+      if (result.allowed) return true;
+      res.setHeader("Retry-After", String(result.retryAfterSec));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many attempts. Please wait a little and try again."
+      });
+      return false;
+    } catch (error) {
+      authFailure(res, error, `${scope}_rate_limit`);
+      return false;
+    }
+  }
+  if (config?.googleClientId && config.googleClientSecret && config.googleCallbackUrl) {
+    googlePassport.use(
+      "google",
+      new GoogleStrategy(
+        {
+          clientID: config.googleClientId,
+          clientSecret: config.googleClientSecret,
+          callbackURL: config.googleCallbackUrl,
+          scope: ["email", "profile"],
+          state: true
+        },
+        (_accessToken, _refreshToken, profile, done) => {
+          const identity = googleIdentity(profile);
+          if (!identity) {
+            done(null, false);
+            return;
+          }
+          done(null, identity);
+        }
+      )
+    );
+  }
+  app.use("/api/auth", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!isSameOriginRequest(req) && req.method !== "GET") {
+      res.status(403).json({ success: false, error: "This request could not be verified." });
+      return;
+    }
+    if (!configuration()) {
+      authFailure(res, new Error("AUTH_CONFIGURATION_MISSING"), "configuration");
+      return;
+    }
+    loadAuthSession(req, res, () => googlePassport.initialize()(req, res, next));
+  });
+  app.get("/api/auth/me", async (req, res) => {
+    try {
+      const db = await database();
+      const user = await findSessionUser(req, db);
+      res.status(200).json({ success: true, user: user ? profileFor(user) : null });
+    } catch (error) {
+      authFailure(res, error, "me");
+    }
+  });
+  app.post("/api/auth/signup", async (req, res) => {
+    if (!await enforceRateLimit(req, res, "signup", SIGN_UP_LIMIT)) return;
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    if (!name || name.length > 100 || !email || password.length < 10 || password.length > 128) {
+      res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Enter your name, a valid email, and a password between 10 and 128 characters."
+      });
+      return;
+    }
+    try {
+      const db = await database();
+      const salt = randomBytes(16).toString("hex");
+      const passwordHash = (await derivePassword(password, salt)).toString("hex");
+      const now = /* @__PURE__ */ new Date();
+      const user = {
+        _id: new ObjectId(),
+        name,
+        email,
+        passwordHash,
+        passwordSalt: salt,
+        googleSub: null,
+        createdAt: now,
+        updatedAt: now
+      };
+      await userCollection(db).insertOne(user);
+      await establishSession(req, user);
+      writeDiagnostic("signup.success");
+      res.status(201).json({ success: true, user: profileFor(user) });
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        writeDiagnostic("signup.duplicate_email");
+        res.status(409).json({
+          success: false,
+          code: "ACCOUNT_EXISTS",
+          error: "An account already uses this email. Please sign in instead."
+        });
+        return;
+      }
+      authFailure(res, error, "signup");
+    }
+  });
+  app.post("/api/auth/signin", async (req, res) => {
+    if (!await enforceRateLimit(req, res, "signin", SIGN_IN_LIMIT)) return;
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    if (!email || password.length === 0 || password.length > 128) {
+      res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Enter a valid email address and password."
+      });
+      return;
+    }
+    try {
+      const db = await database();
+      const user = await userCollection(db).findOne({ email });
+      const salt = user?.passwordSalt ?? DUMMY_SALT;
+      const expectedHash = user?.passwordHash ?? DUMMY_HASH;
+      const actualHash = await derivePassword(password, salt);
+      const expected = Buffer.from(expectedHash, "hex");
+      const valid = expected.length === actualHash.length && timingSafeEqual(expected, actualHash);
+      if (!user || !user.passwordHash || !user.passwordSalt || !valid) {
+        writeDiagnostic("signin.rejected");
+        res.status(401).json({
+          success: false,
+          code: "INVALID_CREDENTIALS",
+          error: "Email or password is incorrect."
+        });
+        return;
+      }
+      const pendingGoogle = req.session.pendingGoogle;
+      if (pendingGoogle && pendingGoogle.email !== user.email) {
+        res.status(409).json({
+          success: false,
+          code: "GOOGLE_EMAIL_MISMATCH",
+          error: "This Google account uses a different email. Cancel linking or sign in to the matching account."
+        });
+        return;
+      }
+      if (pendingGoogle && !await linkGoogleIdentity(db, user, pendingGoogle)) {
+        res.status(409).json({
+          success: false,
+          code: "GOOGLE_LINK_CONFLICT",
+          error: "This Google account could not be linked to this account. Your account and content are unchanged."
+        });
+        return;
+      }
+      await establishSession(req, user);
+      if (pendingGoogle) {
+        req.session.pendingGoogle = void 0;
+        req.session.googleIntent = void 0;
+        req.session.googleReturnTo = void 0;
+        await saveSession(req);
+      }
+      writeDiagnostic("signin.success");
+      res.status(200).json({
+        success: true,
+        user: profileFor(user),
+        notice: pendingGoogle ? "google-linked" : void 0
+      });
+    } catch (error) {
+      authFailure(res, error, "signin");
+    }
+  });
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((error) => {
+      if (error) {
+        authFailure(res, error, "logout");
+        return;
+      }
+      res.clearCookie("mindscope.sid", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/"
+      });
+      writeDiagnostic("logout.success");
+      res.status(200).json({ success: true });
+    });
+  });
+  app.get("/api/auth/google", (req, res, next) => {
+    const authConfig = configuration();
+    if (!authConfig?.googleClientId || !authConfig.googleClientSecret || !authConfig.googleCallbackUrl) {
+      res.redirect(303, "/signin?authNotice=google-unavailable");
+      return;
+    }
+    req.session.googleReturnTo = safeReturnTo(req.query.returnTo);
+    req.session.googleIntent = req.query.intent === "link" ? "link" : "login";
+    const authenticate = googlePassport.authenticate("google", {
+      scope: ["email", "profile"],
+      session: false
+    });
+    authenticate(req, res, next);
+  });
+  app.get("/api/auth/google/callback", (req, res, next) => {
+    const authenticate = googlePassport.authenticate(
+      "google",
+      { session: false },
+      (error, identity) => {
+        if (error) {
+          const reason = error instanceof Error && typeof error.message === "string" ? error.message : "";
+          if (reason.startsWith("AUTH_")) {
+            authFailure(res, error, "google_callback");
+            return;
+          }
+          writeDiagnostic("google.callback.failed", { reason: "provider_error" });
+          res.redirect(303, redirectForAuth(req, "google-error"));
+          return;
+        }
+        if (!identity) {
+          writeDiagnostic("google.callback.cancelled");
+          res.redirect(303, redirectForAuth(req, "google-cancelled"));
+          return;
+        }
+        void database().then((db) => completeGoogleLogin(req, res, db, identity)).catch((caught) => authFailure(res, caught, "google_callback"));
+      }
+    );
+    authenticate(req, res, next);
+  });
+  app.get("/api/auth/google/link/status", (req, res) => {
+    res.status(200).json({
+      success: true,
+      pending: Boolean(req.session.pendingGoogle),
+      email: req.session.pendingGoogle?.email ?? null
+    });
+  });
+  app.post("/api/auth/google/link/cancel", (req, res) => {
+    req.session.pendingGoogle = void 0;
+    req.session.googleIntent = void 0;
+    req.session.googleReturnTo = void 0;
+    req.session.save((error) => {
+      if (error) {
+        authFailure(res, error, "google_link_cancel");
+        return;
+      }
+      res.status(200).json({ success: true });
+    });
+  });
+  app.post("/api/auth/google/link", async (req, res) => {
+    const identity = req.session.pendingGoogle;
+    if (!identity) {
+      res.status(400).json({
+        success: false,
+        code: "NO_PENDING_GOOGLE_ACCOUNT",
+        error: "Start Google linking again to continue."
+      });
+      return;
+    }
+    try {
+      const db = await database();
+      const user = await findSessionUser(req, db);
+      if (!user) {
+        res.status(401).json({
+          success: false,
+          code: "SIGN_IN_REQUIRED",
+          error: "Sign in to your existing account before linking Google."
+        });
+        return;
+      }
+      if (!await linkGoogleIdentity(db, user, identity)) {
+        res.status(409).json({
+          success: false,
+          code: "GOOGLE_LINK_CONFLICT",
+          error: "This Google account could not be linked. Your existing account and content are unchanged."
+        });
+        return;
+      }
+      req.session.pendingGoogle = void 0;
+      req.session.googleIntent = void 0;
+      await saveSession(req);
+      writeDiagnostic("google.account_linked");
+      res.status(200).json({ success: true, user: profileFor(user) });
+    } catch (error) {
+      authFailure(res, error, "google_link");
+    }
+  });
+}
+async function closeAuthConnections() {
+  const connection = clientPromise;
+  clientPromise = null;
+  databasePromise = null;
+  storePromise = null;
+  sessionMiddleware = null;
+  if (!connection) return;
+  const client = await connection;
+  await client.close();
+}
+
+// src/server/ownedData.ts
+import { ObjectId as ObjectId2 } from "mongodb";
+var WELLNESS_RECORDS_COLLECTION = "mindscopeWellnessRecords";
+var indexesPromise = null;
+async function ensureIndexes(db) {
+  if (!indexesPromise) {
+    indexesPromise = db.collection(WELLNESS_RECORDS_COLLECTION).createIndex({ userId: 1, createdAt: -1 }, { name: "wellness_owner_created_desc" });
+  }
+  try {
+    await indexesPromise;
+  } catch (error) {
+    indexesPromise = null;
+    throw error;
+  }
+}
+function collection(db) {
+  return db.collection(WELLNESS_RECORDS_COLLECTION);
+}
+async function saveWellnessRecord(db, userId, answers, reflection) {
+  await ensureIndexes(db);
+  const record = {
+    _id: new ObjectId2(),
+    userId,
+    answers,
+    reflection,
+    createdAt: /* @__PURE__ */ new Date()
+  };
+  await collection(db).insertOne(record);
+  return record;
+}
+async function listWellnessRecords(db, userId) {
+  await ensureIndexes(db);
+  return collection(db).find({ userId }).sort({ createdAt: -1, _id: -1 }).limit(100).toArray();
+}
+async function findWellnessRecord(db, userId, id) {
+  if (!/^[a-f\d]{24}$/i.test(id)) return null;
+  await ensureIndexes(db);
+  return collection(db).findOne({ _id: new ObjectId2(id), userId });
+}
+function wellnessRecordSummary(record) {
+  return {
+    id: record._id.toHexString(),
+    createdAt: record.createdAt.toISOString(),
+    reflection: record.reflection
+  };
+}
+function wellnessAssessmentSummary(record) {
+  return {
+    id: record._id.toHexString(),
+    createdAt: record.createdAt.toISOString(),
+    answers: record.answers
+  };
+}
+
 // src/lib/assessmentData.ts
 var ASSESSMENT_QUESTIONS = [
   {
@@ -492,7 +1267,7 @@ async function synthesizeVoiceCue(cueId) {
     voiceInFlight.delete(cueId);
   }
 }
-var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+var EMAIL_PATTERN2 = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 var SCALE_IDS = [
   "emotional_state",
   "stress_frequency",
@@ -695,7 +1470,7 @@ function validateAndSanitizeSubmission(body) {
   if (name.length < 1 || name.length > 100) {
     return { valid: false, error: "Please share your name (up to 100 characters)." };
   }
-  if (!EMAIL_PATTERN.test(email) || email.length > 160) {
+  if (!EMAIL_PATTERN2.test(email) || email.length > 160) {
     return {
       valid: false,
       error: "Please enter a valid email address so we can send your reflection."
@@ -789,7 +1564,7 @@ function isOriginAllowedForRequest(req, origin) {
     return false;
   }
 }
-async function startServer() {
+async function createApp(options = {}) {
   logStartupConfiguration();
   const app = express();
   app.disable("x-powered-by");
@@ -834,6 +1609,7 @@ async function startServer() {
     }
     next(err);
   });
+  registerAuthRoutes(app);
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json({ status: "ok", service: "mindscope" });
@@ -873,7 +1649,7 @@ async function startServer() {
       });
     }
   });
-  app.post("/api/chat", async (req, res) => {
+  app.post("/api/chat", loadAuthSession, requireAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const clientIp = req.ip || "unknown";
     const limit = chatLimiter.check(clientIp);
@@ -985,7 +1761,82 @@ async function startServer() {
       });
     }
   });
-  app.post("/api/assessment", async (req, res) => {
+  app.get("/api/assessments", loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const records = await listWellnessRecords(await getAuthDatabase(), authUserId(req));
+      res.status(200).json({
+        success: true,
+        assessments: records.map(wellnessAssessmentSummary)
+      });
+    } catch {
+      console.error("Account assessment history lookup failed");
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "Your assessment history is temporarily unavailable. Please try again shortly."
+      });
+    }
+  });
+  app.get("/api/assessments/:id", loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const record = await findWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        req.params.id
+      );
+      if (!record) {
+        res.status(404).json({ success: false, code: "NOT_FOUND", error: "Assessment not found." });
+        return;
+      }
+      res.status(200).json({ success: true, assessment: wellnessAssessmentSummary(record) });
+    } catch {
+      console.error("Account assessment lookup failed");
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "Your assessment is temporarily unavailable. Please try again shortly."
+      });
+    }
+  });
+  app.get("/api/reports", loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const records = await listWellnessRecords(await getAuthDatabase(), authUserId(req));
+      res.status(200).json({ success: true, reports: records.map(wellnessRecordSummary) });
+    } catch {
+      console.error("Account report history lookup failed");
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "Your report history is temporarily unavailable. Please try again shortly."
+      });
+    }
+  });
+  app.get("/api/reports/:id", loadAuthSession, requireAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const record = await findWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        req.params.id
+      );
+      if (!record) {
+        res.status(404).json({ success: false, code: "NOT_FOUND", error: "Report not found." });
+        return;
+      }
+      res.status(200).json({ success: true, report: wellnessRecordSummary(record) });
+    } catch {
+      console.error("Account report lookup failed");
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "Your report is temporarily unavailable. Please try again shortly."
+      });
+    }
+  });
+  app.post("/api/assessment", loadAuthSession, requireAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const clientIp = req.ip || "unknown";
     const limit = assessmentLimiter.check(clientIp);
@@ -1073,6 +1924,22 @@ async function startServer() {
       nonDiagnosticNotice: "MindScope provides personal self-reflection only and is not a clinical or medical diagnosis.",
       generatedReflection: reflection
     };
+    try {
+      await saveWellnessRecord(
+        await getAuthDatabase(),
+        authUserId(req),
+        answers,
+        reflection
+      );
+    } catch {
+      console.error("Account wellness record could not be saved");
+      res.status(503).json({
+        success: false,
+        code: "SERVICE_UNAVAILABLE",
+        error: "Your reflection could not be safely saved right now. Please try again shortly."
+      });
+      return;
+    }
     const webhookUrl = VALIDATED_ASSESSMENT_WEBHOOK_URL;
     if (!webhookUrl) {
       res.status(503).json({
@@ -1151,45 +2018,47 @@ async function startServer() {
       error: "Endpoint not found."
     });
   });
-  if (!IS_PRODUCTION) {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa"
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, "dist");
-    const indexHtmlPath = path.join(distPath, "index.html");
-    if (!fs.existsSync(indexHtmlPath)) {
-      console.error(
-        '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+  if (options.serveFrontend !== false) {
+    if (!IS_PRODUCTION) {
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa"
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve(__dirname, "dist");
+      const indexHtmlPath = path.join(distPath, "index.html");
+      if (!fs.existsSync(indexHtmlPath)) {
+        console.error(
+          '[MindScope] Production build directory (dist/index.html) not found. Run "npm run build" before starting.'
+        );
+        process.exit(1);
+      }
+      const cachedProductionHtml = buildProductionHtml(
+        fs.readFileSync(indexHtmlPath, "utf-8"),
+        CONFIGURED_APP_URL
       );
-      process.exit(1);
+      app.use(
+        "/assets",
+        express.static(path.join(distPath, "assets"), {
+          maxAge: "1y",
+          immutable: true,
+          index: false
+        })
+      );
+      app.use(
+        express.static(distPath, {
+          index: false,
+          maxAge: "1d"
+        })
+      );
+      app.get("*", (_req, res) => {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.status(200).send(cachedProductionHtml);
+      });
     }
-    const cachedProductionHtml = buildProductionHtml(
-      fs.readFileSync(indexHtmlPath, "utf-8"),
-      CONFIGURED_APP_URL
-    );
-    app.use(
-      "/assets",
-      express.static(path.join(distPath, "assets"), {
-        maxAge: "1y",
-        immutable: true,
-        index: false
-      })
-    );
-    app.use(
-      express.static(distPath, {
-        index: false,
-        maxAge: "1d"
-      })
-    );
-    app.get("*", (_req, res) => {
-      res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.setHeader("Cache-Control", "no-cache");
-      res.status(200).send(cachedProductionHtml);
-    });
   }
   app.use((err, _req, res, _next) => {
     console.error("Unhandled server error:", err instanceof Error ? err.message : "Unknown error");
@@ -1200,6 +2069,10 @@ async function startServer() {
       });
     }
   });
+  return app;
+}
+async function startServer() {
+  const app = await createApp();
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(
       `MindScope server listening on port ${PORT} (${IS_PRODUCTION ? "production" : "development"})`
@@ -1222,13 +2095,21 @@ async function startServer() {
         console.error("Error closing server:", closeErr.message);
         process.exit(1);
       }
-      process.exit(0);
+      void closeAuthConnections().then(() => process.exit(0)).catch(() => {
+        console.error("Error closing authentication database connection.");
+        process.exit(1);
+      });
     });
   };
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
-startServer().catch((err) => {
-  console.error("Failed to start MindScope server:", err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  startServer().catch((err) => {
+    console.error("Failed to start MindScope server:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
+}
+export {
+  createApp
+};
