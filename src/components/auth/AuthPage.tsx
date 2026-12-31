@@ -285,7 +285,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
           <div className="mt-8 flex flex-col items-center">
             {!artworkFailed ? (
-              <div className="relative flex w-full max-w-[260px] items-center justify-center rounded-2xl bg-[#fbf8f1]/55 p-4">
+              <div className="relative flex w-full max-w-[260px] items-center justify-center bg-transparent p-2">
                 <img
                   src="/khushi-and-puppy.png"
                   alt="Khushi sitting peacefully with her puppy"

@@ -647,7 +647,7 @@ export function AccountPage({ mode }: { mode: AccountPageMode }) {
 
                 <div className="order-1 flex justify-center md:order-2 md:col-span-5">
                   {!artworkFailed ? (
-                    <div className="flex w-full max-w-[230px] items-center justify-center rounded-2xl bg-[#fffdf8]/65 p-4 shadow-[0_8px_22px_-16px_rgba(62,50,40,0.22)]">
+                    <div className="flex w-full max-w-[230px] items-center justify-center bg-transparent p-2">
                       <img
                         src="/khushi-and-puppy.png"
                         alt="Khushi sitting peacefully with her puppy Sheru"
