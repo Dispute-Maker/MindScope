@@ -31,6 +31,8 @@ interface ApiResult {
   reply?: string;
   deliveredToWebhook?: boolean;
   emailDeliveryStatus?: string;
+  accountName?: string;
+  accountEmail?: string;
   reflection?: Record<string, unknown>;
   assessments?: { id: string; createdAt: string; answers: Record<string, unknown> }[];
   reports?: { id: string; createdAt: string; reflection: Record<string, unknown> }[];
@@ -460,11 +462,23 @@ test('email auth, session persistence, outage recovery, and Google account flows
     assert.ok(ownerA.cookie);
     assert.ok(ownerB.cookie);
 
-    const created = await request('/api/assessment', {
-      method: 'POST',
-      cookie: ownerA.cookie,
-      body: submission,
-    });
+    const previousAssessmentWebhookUrl = process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL;
+    delete process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL;
+
+    let created: { response: Response; body: ApiResult; cookie?: string };
+    try {
+      created = await request('/api/assessment', {
+        method: 'POST',
+        cookie: ownerA.cookie,
+        body: submission,
+      });
+    } finally {
+      if (previousAssessmentWebhookUrl === undefined) {
+        delete process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL;
+      } else {
+        process.env.ACTIVEPIECES_ASSESSMENT_WEBHOOK_URL = previousAssessmentWebhookUrl;
+      }
+    }
     assert.equal(created.response.status, 200);
     assert.equal(created.body.success, true);
     assert.equal(created.body.deliveredToWebhook, false);
@@ -502,6 +516,8 @@ test('email auth, session persistence, outage recovery, and Google account flows
     process.env.ACTIVEPIECES_WEBHOOK_SECRET = 'test-shared-secret';
     const originalFetch = globalThis.fetch;
     let assessmentCalls = 0;
+    const seenAssessmentBodies: Array<Record<string, unknown>> = [];
+    let assessmentMode: 'ok' | 'error' | 'rate_limit' | 'invalid_html' | 'explicit_failure' | 'timeout' = 'ok';
     let chatCalls = 0;
     const seenChatBodies: Array<Record<string, unknown>> = [];
     let chatMode: 'output' | 'rate_limit' | 'error' | 'empty' | 'timeout' = 'output';
@@ -511,6 +527,30 @@ test('email auth, session persistence, outage recovery, and Google account flows
         const headers = new Headers(init?.headers);
         assert.equal(headers.get('x-mindscope-webhook-secret'), 'test-shared-secret');
         assessmentCalls += 1;
+        seenAssessmentBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        if (assessmentMode === 'rate_limit') {
+          return new Response('Too many requests', { status: 429 });
+        }
+        if (assessmentMode === 'error') {
+          return new Response('Upstream error', { status: 500 });
+        }
+        if (assessmentMode === 'invalid_html') {
+          return new Response('<!doctype html><html><body>Error</body></html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html' },
+          });
+        }
+        if (assessmentMode === 'explicit_failure') {
+          return new Response(JSON.stringify({ success: false, status: 'failed' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (assessmentMode === 'timeout') {
+          const abortErr = new Error('Timed out');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
         return new Response(JSON.stringify({ status: 'sent', emailSent: true, success: true }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -550,13 +590,53 @@ test('email auth, session persistence, outage recovery, and Google account flows
       const retried = await request('/api/assessment', {
         method: 'POST',
         cookie: ownerA.cookie,
-        body: { ...submission, existingRecordId: recordId },
+        body: {
+          ...submission,
+          name: 'Spoofed Name',
+          email: 'spoofed@example.test',
+          existingRecordId: recordId,
+        },
       });
       assert.equal(retried.response.status, 200);
       assert.equal(retried.body.success, true);
       assert.equal(retried.body.deliveredToWebhook, true);
+      assert.equal(retried.body.emailDeliveryStatus, 'sent');
+      assert.equal(retried.body.accountName, 'Owner A');
+      assert.equal(retried.body.accountEmail, 'owner-a@example.test');
       assert.equal(retried.body.recordId, recordId);
       assert.equal(assessmentCalls, 1);
+
+      // Verify exact webhook payload structure and authenticated identity enforcement
+      const sentPayload = seenAssessmentBodies[0];
+      assert.equal(sentPayload.name, 'Owner A');
+      assert.equal(sentPayload.email, 'owner-a@example.test');
+      assert.deepEqual(Object.keys(sentPayload).sort(), ['answers', 'email', 'name']);
+      assert.ok(Array.isArray(sentPayload.answers));
+      assert.equal((sentPayload.answers as unknown[]).length, 12);
+      const firstAnswer = (sentPayload.answers as Array<{ question: string; answer: string }>)[0];
+      assert.equal(firstAnswer.question, 'How have you been feeling emotionally lately?');
+      assert.equal(firstAnswer.answer, 'In between (3/5)');
+
+      // Webhook failure modes must never report success
+      for (const [mode, expectedStatus] of [
+        ['rate_limit', 429],
+        ['error', 502],
+        ['invalid_html', 502],
+        ['explicit_failure', 502],
+        ['timeout', 504],
+      ] as const) {
+        assessmentMode = mode;
+        const failed = await request('/api/assessment', {
+          method: 'POST',
+          cookie: ownerA.cookie,
+          body: { consent: true, answers, existingRecordId: recordId },
+        });
+        assert.equal(failed.response.status, expectedStatus);
+        assert.equal(failed.body.success, false);
+        assert.equal(failed.body.deliveredToWebhook, false);
+        assert.equal(failed.body.recordId, recordId);
+      }
+      assessmentMode = 'ok';
 
       // Retrying with existingRecordId does not duplicate MongoDB records
       const afterRetry = await request('/api/reports', { cookie: ownerA.cookie });

@@ -1,19 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
+  Leaf,
   Loader2,
   Mail,
   RotateCcw,
-  AlertCircle,
 } from 'lucide-react';
 import {
   ASSESSMENT_QUESTIONS,
   INITIAL_ANSWERS,
-  buildWebsiteSnapshot,
   type AssessmentAnswers,
-  type ReflectionReportSummary,
   type SafetyOptionValue,
   type ScaleQuestionId,
 } from '../../lib/assessmentData';
@@ -24,7 +24,7 @@ import {
 } from '../../lib/assessmentDraft';
 import { CrisisSupportNotice } from './CrisisSupportNotice';
 import { SketchCornerSprig, SketchDivider, SketchFrame } from '../ui/ScribbleChrome';
-import { redirectToSignIn, useAuth } from '../../auth/AuthContext';
+import { navigateApp, redirectToSignIn, useAuth } from '../../auth/AuthContext';
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 type EmailDeliveryStatus = 'sent' | 'pending' | 'not_configured' | 'failed';
@@ -65,7 +65,6 @@ function resolveEmailDeliveryStatus(data: {
   return 'sent';
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const OPTION_SHAPE_CLASSES = [
   'storybook-option-a',
   'storybook-option-b',
@@ -80,14 +79,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   }
   const initialDraft = initialDraftRef.current;
 
-  // Steps 0..11 = 11 questions + 1 dedicated safety check-in; Step 12 = Name, Email & Consent
+  // Steps 0..11 = 11 questions + 1 dedicated safety check-in; Step 12 = Account confirmation & Consent
   const totalSteps = ASSESSMENT_QUESTIONS.length + 1;
   const [stepIndex, setStepIndex] = useState(initialDraft?.stepIndex ?? 0);
   const [answers, setAnswers] = useState<AssessmentAnswers>(
     initialDraft?.answers ?? INITIAL_ANSWERS
   );
-  const [name, setName] = useState(initialDraft?.name || user?.name || '');
-  const [email, setEmail] = useState(initialDraft?.email || user?.email || '');
   const [consent, setConsent] = useState(initialDraft?.consent ?? false);
   const [restoredAfterAuth, setRestoredAfterAuth] = useState(
     Boolean(initialDraft?.awaitingAuthSubmit)
@@ -97,29 +94,30 @@ export const WellnessAssessment: React.FC = React.memo(() => {
   const [validationError, setValidationError] = useState('');
   const [submissionStatus, setSubmissionStatus] = useState<SubmissionStatus>('idle');
   const [submissionError, setSubmissionError] = useState('');
-  const [reflectionSummary, setReflectionSummary] = useState<ReflectionReportSummary | null>(null);
   const [savedRecordId, setSavedRecordId] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState('');
-  const [emailDeliveryStatus, setEmailDeliveryStatus] = useState<EmailDeliveryStatus>('pending');
-  const [isRetryingEmail, setIsRetryingEmail] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   const cardRef = useRef<HTMLDivElement | null>(null);
   const submittingRef = useRef(false);
+  const autoSubmitTriggeredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!user) return;
-    setName((prev) => (prev.trim() ? prev : user.name));
-    setEmail((prev) => (prev.trim() ? prev : user.email));
-    setAuthUnavailableNotice(false);
-  }, [user]);
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
-    if (authStatus === 'ready') {
+    if (user || authStatus === 'ready') {
       setAuthUnavailableNotice(false);
     }
-  }, [authStatus]);
+  }, [user, authStatus]);
 
   // Continuously preserve in-progress answers so navigating to Sign In / Sign Up never loses them
   useEffect(() => {
@@ -127,12 +125,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     saveAssessmentDraft({
       stepIndex,
       answers,
-      name,
-      email,
+      name: user?.name ?? '',
+      email: user?.email ?? '',
       consent,
       awaitingAuthSubmit: Boolean(!user && restoredAfterAuth),
     });
-  }, [stepIndex, answers, name, email, consent, submissionStatus, user, restoredAfterAuth]);
+  }, [stepIndex, answers, consent, submissionStatus, user, restoredAfterAuth]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -158,17 +156,20 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     }
   };
 
-  const isStepAnswered = (index: number): boolean => {
-    if (index >= ASSESSMENT_QUESTIONS.length) {
-      return name.trim().length > 0 && EMAIL_PATTERN.test(email.trim()) && consent;
-    }
-    const q = ASSESSMENT_QUESTIONS[index];
-    if (!q.required) return true;
-    const val = answers[q.id];
-    if (typeof val === 'number') return val >= 1 && val <= 5;
-    if (typeof val === 'string') return val.trim().length > 0;
-    return false;
-  };
+  const isStepAnswered = useCallback(
+    (index: number): boolean => {
+      if (index >= ASSESSMENT_QUESTIONS.length) {
+        return consent;
+      }
+      const q = ASSESSMENT_QUESTIONS[index];
+      if (!q.required) return true;
+      const val = answers[q.id];
+      if (typeof val === 'number') return val >= 1 && val <= 5;
+      if (typeof val === 'string') return val.trim().length > 0;
+      return false;
+    },
+    [answers, consent]
+  );
 
   const handleScaleSelect = (id: ScaleQuestionId, value: number) => {
     setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -202,12 +203,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     ensureCardTopVisible();
   };
 
-  const findFirstUnansweredStep = (): number => {
+  const findFirstUnansweredStep = useCallback((): number => {
     for (let i = 0; i < ASSESSMENT_QUESTIONS.length; i += 1) {
       if (!isStepAnswered(i)) return i;
     }
     return -1;
-  };
+  }, [isStepAnswered]);
 
   const arePriorStepsAnswered = (targetIndex: number): boolean => {
     for (let i = 0; i < targetIndex; i += 1) {
@@ -216,7 +217,7 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     return true;
   };
 
-  const submitAssessment = async (isEmailRetry = false) => {
+  const submitAssessment = useCallback(async () => {
     if (submittingRef.current || submissionStatus === 'submitting') return;
 
     const missingStep = findFirstUnansweredStep();
@@ -224,17 +225,24 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       setStepIndex(missingStep);
       setSubmissionStatus('idle');
       setSubmissionError('');
-      setValidationError('Please answer this reflection question before submitting your check-in.');
+      setValidationError('Please answer this reflection question before generating your report.');
       return;
     }
 
-    // Require sign-in ONLY when submitting the completed assessment
+    if (!consent) {
+      setValidationError(
+        'Please confirm the consent checkbox so we can prepare and email your personalized reflection.'
+      );
+      return;
+    }
+
+    // Require sign-in ONLY when the user requests their wellness report
     if (!user) {
       saveAssessmentDraft({
         stepIndex: ASSESSMENT_QUESTIONS.length,
         answers,
-        name,
-        email,
+        name: '',
+        email: '',
         consent,
         awaitingAuthSubmit: true,
       });
@@ -253,44 +261,21 @@ export const WellnessAssessment: React.FC = React.memo(() => {
     }
 
     setAuthUnavailableNotice(false);
-    const trimmedName = name.trim();
-    const trimmedEmail = email.trim();
-
-    if (!trimmedName) {
-      setValidationError('Please share your name so we can address your reflection warmly.');
-      return;
-    }
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setValidationError('Please enter a valid email address so your reflection can reach your inbox.');
-      return;
-    }
-    if (!consent) {
-      setValidationError(
-        'Please confirm the consent checkbox so we can prepare and email your personalized reflection.'
-      );
-      return;
-    }
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      if (isEmailRetry) {
-        setEmailDeliveryStatus('failed');
-      } else {
-        setSubmissionStatus('error');
-        setSubmissionError(
-          'You appear to be offline right now. Your answers are safely preserved — please reconnect and try sending again.'
-        );
-      }
+      setSubmissionStatus('error');
+      setSubmissionError(
+        'You appear to be offline right now. Your answers are safely preserved — please reconnect and retry.'
+      );
       return;
     }
 
     submittingRef.current = true;
     setValidationError('');
     setSubmissionError('');
-    if (isEmailRetry) {
-      setIsRetryingEmail(true);
-    } else {
-      setSubmissionStatus('submitting');
-    }
+    setRestoredAfterAuth(false);
+    setSubmissionStatus('submitting');
+    ensureCardTopVisible();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -309,81 +294,126 @@ export const WellnessAssessment: React.FC = React.memo(() => {
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          name: trimmedName,
-          email: trimmedEmail,
           consent,
           answers,
-          ...(isEmailRetry && savedRecordId ? { existingRecordId: savedRecordId } : {}),
+          ...(savedRecordId ? { existingRecordId: savedRecordId } : {}),
         }),
         signal: controller.signal,
       });
 
       if (response.status === 401) {
+        autoSubmitTriggeredRef.current = false;
         saveAssessmentDraft({
           stepIndex: ASSESSMENT_QUESTIONS.length,
           answers,
-          name,
-          email,
+          name: '',
+          email: '',
           consent,
           awaitingAuthSubmit: true,
         });
+        setRestoredAfterAuth(true);
+        setSubmissionStatus('idle');
         redirectToSignIn('/#scene-assessment');
         return;
       }
 
-      const data = await response.json().catch(() => null);
+      const data = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        recordId?: string;
+        accountEmail?: string;
+        deliveredToWebhook?: boolean;
+        emailDeliveryStatus?: string;
+        error?: string;
+        webhookResponse?: unknown;
+      } | null;
+
       if (!mountedRef.current) return;
 
-      if (!response.ok || !data?.success) {
-        if (isEmailRetry) {
-          setEmailDeliveryStatus('failed');
-        } else {
-          setSubmissionStatus('error');
-          setSubmissionError(
-            data?.error ||
-              (response.status === 429
-                ? 'Too many submissions in a short window. Your answers are preserved — please wait a few minutes and try again.'
-                : 'We could not confirm delivery of your reflection just now. Your answers are preserved below so you can try again safely.')
-          );
-        }
+      if (typeof data?.recordId === 'string' && data.recordId) {
+        setSavedRecordId(data.recordId);
+      }
+
+      const deliveryStatus = data ? resolveEmailDeliveryStatus(data) : 'failed';
+      const confirmedSuccess =
+        response.ok &&
+        data?.success === true &&
+        data.deliveredToWebhook === true &&
+        deliveryStatus === 'sent';
+
+      if (!confirmedSuccess) {
+        setSubmissionStatus('error');
+        setSubmissionError(
+          data?.error ||
+            (response.status === 429
+              ? 'Our reflection service is briefly busy. Your answers are safely preserved — please try again in a minute.'
+              : data?.emailDeliveryStatus === 'not_configured'
+                ? 'Report delivery is not configured right now. Your answers are safely saved — please retry once delivery is enabled.'
+                : 'We could not confirm that your wellness reflection was sent. Your answers are safely preserved — please retry.')
+        );
         return;
       }
 
-      if (typeof data.recordId === 'string' && data.recordId) {
-        setSavedRecordId(data.recordId);
-      }
       clearAssessmentDraft();
-      setRestoredAfterAuth(false);
-      setReflectionSummary(data.reflection || null);
-      setSubmittedEmail(trimmedEmail);
-      setEmailDeliveryStatus(resolveEmailDeliveryStatus(data));
+      setSubmittedEmail(
+        typeof data.accountEmail === 'string' && data.accountEmail.trim()
+          ? data.accountEmail.trim()
+          : user.email
+      );
       setSubmissionStatus('success');
+      ensureCardTopVisible();
     } catch (err) {
       if (!mountedRef.current) return;
       const isAbort = err instanceof Error && err.name === 'AbortError';
       if (isAbort && !timedOut) return;
 
-      if (isEmailRetry) {
-        setEmailDeliveryStatus('failed');
-      } else {
-        setSubmissionStatus('error');
-        setSubmissionError(
-          timedOut
-            ? 'The report delivery service took a little too long to respond. Your answers are safely preserved — please try sending again.'
-            : 'It looks like the connection was interrupted before your reflection could be sent. Your answers are safely preserved — please try again.'
-        );
-      }
+      setSubmissionStatus('error');
+      setSubmissionError(
+        timedOut
+          ? 'Preparing your reflection took a little too long. Your answers are safely preserved — please retry.'
+          : 'The connection was interrupted before your reflection could be confirmed. Your answers are safely preserved — please retry.'
+      );
     } finally {
       window.clearTimeout(timeoutId);
       if (abortRef.current === controller) {
         abortRef.current = null;
       }
       submittingRef.current = false;
-      if (mountedRef.current) {
-        setIsRetryingEmail(false);
-      }
     }
-  };
+  }, [answers, authStatus, consent, findFirstUnansweredStep, savedRecordId, submissionStatus, user]);
+
+  // Automatically submit once after a signed-out user finishes logging in with preserved answers
+  useEffect(() => {
+    if (
+      autoSubmitTriggeredRef.current ||
+      !restoredAfterAuth ||
+      authStatus !== 'ready' ||
+      !user ||
+      submissionStatus !== 'idle' ||
+      !consent ||
+      findFirstUnansweredStep() !== -1
+    ) {
+      return;
+    }
+    autoSubmitTriggeredRef.current = true;
+    saveAssessmentDraft({
+      stepIndex: ASSESSMENT_QUESTIONS.length,
+      answers,
+      name: user.name,
+      email: user.email,
+      consent,
+      awaitingAuthSubmit: false,
+    });
+    void submitAssessment();
+  }, [
+    answers,
+    authStatus,
+    consent,
+    findFirstUnansweredStep,
+    restoredAfterAuth,
+    submissionStatus,
+    submitAssessment,
+    user,
+  ]);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -400,239 +430,167 @@ export const WellnessAssessment: React.FC = React.memo(() => {
       abortRef.current = null;
     }
     submittingRef.current = false;
+    autoSubmitTriggeredRef.current = false;
     clearAssessmentDraft();
     setAnswers(INITIAL_ANSWERS);
-    setName(user?.name ?? '');
-    setEmail(user?.email ?? '');
     setConsent(false);
     setRestoredAfterAuth(false);
     setAuthUnavailableNotice(false);
     setStepIndex(0);
     setValidationError('');
     setSubmissionError('');
-    setReflectionSummary(null);
     setSavedRecordId(null);
     setSubmittedEmail('');
-    setEmailDeliveryStatus('pending');
-    setIsRetryingEmail(false);
     setSubmissionStatus('idle');
   };
 
-  // SUCCESS COMPLETION STATE (Concise 3-card on-site snapshot; full report is delivered via email)
-  if (submissionStatus === 'success') {
-    const snapshot = buildWebsiteSnapshot(answers);
-    const registeredEmail = submittedEmail || email.trim();
+  const handleReturnToDashboard = () => {
+    handleReset();
+    navigateApp('/');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
+  };
 
+  // LOADING STATE — dedicated calm preparation experience while Activepieces processes the report
+  if (submissionStatus === 'submitting') {
     return (
-      <div ref={cardRef} className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-16 px-3 py-3 sm:max-w-[560px] sm:scroll-mt-20 sm:px-6 sm:py-5">
+      <div
+        ref={cardRef}
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-16 px-5 py-10 text-center sm:max-w-[560px] sm:scroll-mt-20 sm:px-8 sm:py-14"
+      >
         <SketchFrame variant="folio" />
         <SketchCornerSprig
-          variant="blossom"
-          className="absolute top-2 right-2 h-6 w-7 opacity-65 sm:top-3 sm:right-3 sm:h-8 sm:w-9 sm:opacity-70"
+          variant="leaf"
+          className="absolute top-3 right-3 h-7 w-8 opacity-55 sm:h-9 sm:w-10"
         />
 
-        <div className="relative z-10">
-          <div className="text-center">
-            <p className="font-handwritten text-[13px] font-semibold tracking-wide text-[#6b5d52] sm:text-sm">
-              MindScope · Check-in Snapshot
-            </p>
-
-            <h2 className="font-editorial mt-0.5 text-[16px] leading-snug font-normal text-[#332b25] sm:mt-0.5 sm:text-[1.4rem] sm:leading-snug">
-              Your little moment of self-discovery is complete.
-            </h2>
-          </div>
-
-          {/* Preserve immediate compassionate support prominently if safety concern was indicated */}
-          {safetyLevel && safetyLevel !== 'safe' && (
-            <CrisisSupportNotice level={safetyLevel} />
-          )}
-
-          {/* Three compact editorial insight cards grounded strictly in actual responses */}
-          <div className="mt-2.5 space-y-1.5 sm:mt-3 sm:space-y-2">
-            <article className="storybook-card storybook-card-sage storybook-card-a px-2.5 py-2 sm:px-4 sm:py-2.5">
-              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#2f3b24] sm:text-[13.5px] sm:leading-snug">
-                Your Current Well-being
-              </h3>
-              <p className="mt-0.5 text-[11px] leading-snug text-[#463d34] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
-                {snapshot.currentWellbeing}
-              </p>
-            </article>
-
-            <article className="storybook-card storybook-card-b px-2.5 py-2 sm:px-4 sm:py-2.5">
-              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#332b25] sm:text-[13.5px] sm:leading-snug">
-                Something Going Well
-              </h3>
-              <p className="mt-0.5 text-[11px] leading-snug text-[#4a4037] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
-                {snapshot.goingWell}
-              </p>
-            </article>
-
-            <article className="storybook-card storybook-card-rose storybook-card-c px-2.5 py-2 sm:px-4 sm:py-2.5">
-              <h3 className="font-editorial text-[12.5px] leading-tight font-medium text-[#5f3532] sm:text-[13.5px] sm:leading-snug">
-                One Gentle Next Step
-              </h3>
-              <p className="mt-0.5 text-[11px] leading-snug text-[#4d3f3a] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
-                {snapshot.gentleNextStep}
-              </p>
-            </article>
-          </div>
-
-          {/* Dedicated Personal Report Notification — strictly reflects actual delivery status */}
-          <div
-            role="status"
-            aria-live="polite"
-            className={`relative mt-2.5 overflow-hidden rounded-[18px_12px_20px_14px/13px_18px_12px_16px] border-[1.6px] px-3 py-2.5 sm:mt-3 sm:px-4 sm:py-3 ${
-              emailDeliveryStatus === 'sent'
-                ? 'border-[#4d6338]/50 bg-gradient-to-br from-[#e6f0da] via-[#eef5e6] to-[#faf5e8] shadow-[3px_4px_0_rgba(77,99,56,0.18),0_10px_22px_-12px_rgba(62,80,45,0.26)]'
-                : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
-                  ? 'border-[#706052]/38 bg-gradient-to-br from-[#f6efe2] to-[#fbf7ef] shadow-[2.5px_3.5px_0_rgba(86,71,58,0.13)]'
-                  : 'border-[#9c5b57]/50 bg-gradient-to-br from-[#faeae6] to-[#fdf4f1] shadow-[2.5px_3.5px_0_rgba(156,91,87,0.16)]'
-            }`}
-          >
-            <SketchFrame
-              variant={emailDeliveryStatus === 'failed' ? 'card-rose' : 'card-a'}
-              strokeColor={
-                emailDeliveryStatus === 'sent'
-                  ? 'rgba(77, 99, 56, 0.34)'
-                  : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
-                    ? 'rgba(112, 96, 82, 0.28)'
-                    : 'rgba(156, 91, 87, 0.38)'
-              }
+        <div className="relative z-10 flex flex-col items-center">
+          <div className="relative flex h-20 w-20 items-center justify-center sm:h-24 sm:w-24">
+            <div
+              aria-hidden="true"
+              className={`absolute inset-0 rounded-full bg-gradient-to-br from-[#dce6cb]/80 via-[#f7f0df]/75 to-[#f3d9d3]/75 ${
+                reducedMotion ? '' : 'animate-pulse'
+              }`}
             />
-            {emailDeliveryStatus === 'sent' && (
-              <SketchCornerSprig
-                variant="leaf"
-                className="absolute -top-0.5 right-1 h-6 w-7 opacity-50 sm:right-1.5 sm:h-7 sm:w-8 sm:opacity-55"
-              />
-            )}
-
-            <div className="relative z-10 flex items-start sm:gap-3">
-              <span
-                className={`mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-[11px_8px_12px_9px/9px_11px_8px_10px] border-[1.5px] sm:flex ${
-                  emailDeliveryStatus === 'sent'
-                    ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5] shadow-[2px_2.5px_0_rgba(63,83,44,0.28)]'
-                    : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
-                      ? 'border-[#706052]/35 bg-[#fdfbf6] text-[#6a5c50] shadow-[1.5px_2px_0_rgba(86,71,58,0.12)]'
-                      : 'border-[#8a4c48] bg-[#9c5b57] text-[#fdf8f6] shadow-[2px_2.5px_0_rgba(138,76,72,0.25)]'
-                }`}
+            <div className="relative flex h-14 w-14 items-center justify-center rounded-full border border-[#68794F]/35 bg-[#FFFCF5]/95 text-[#4f613b] shadow-[2px_3px_0_rgba(94,111,73,0.14)] sm:h-16 sm:w-16">
+              <Loader2
+                className={`h-6 w-6 sm:h-7 sm:w-7 ${reducedMotion ? '' : 'animate-spin'}`}
                 aria-hidden="true"
-              >
-                {emailDeliveryStatus === 'failed' ? (
-                  <AlertCircle className="h-4 w-4" />
-                ) : (
-                  <Mail className="h-4 w-4" />
-                )}
-              </span>
-
-              <div className="min-w-0 flex-1 sm:pr-4">
-                <h3
-                  className={`font-editorial flex items-center gap-1.5 text-[14px] font-medium leading-snug tracking-[-0.01em] sm:block sm:text-[15px] ${
-                    emailDeliveryStatus === 'sent'
-                      ? 'text-[#253419]'
-                      : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
-                        ? 'text-[#3a312a]'
-                        : 'text-[#6c3330]'
-                  }`}
-                >
-                  <span
-                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[7px_5px_8px_6px/6px_7px_5px_6px] border-[1.3px] sm:hidden ${
-                      emailDeliveryStatus === 'sent'
-                        ? 'border-[#3f532c] bg-[#576d42] text-[#fbfaf5]'
-                        : emailDeliveryStatus === 'pending' || emailDeliveryStatus === 'not_configured'
-                          ? 'border-[#706052]/35 bg-[#fdfbf6] text-[#6a5c50]'
-                          : 'border-[#8a4c48] bg-[#9c5b57] text-[#fdf8f6]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {emailDeliveryStatus === 'failed' ? (
-                      <AlertCircle className="h-3 w-3" />
-                    ) : (
-                      <Mail className="h-3 w-3" />
-                    )}
-                  </span>
-                  <span>
-                    {emailDeliveryStatus === 'sent'
-                      ? 'Check your mail'
-                      : emailDeliveryStatus === 'pending'
-                        ? 'Preparing your personal report'
-                        : emailDeliveryStatus === 'not_configured'
-                          ? 'Saved to your account'
-                          : 'Unable to confirm email delivery'}
-                  </span>
-                </h3>
-
-                <p className="mt-1 text-[11px] leading-snug text-[#423b33] sm:mt-0.5 sm:text-[12px] sm:leading-snug">
-                  {emailDeliveryStatus === 'sent'
-                    ? "We've sent your personalized wellness report to your registered email address. Take a moment to read it for more insights and gentle self-care suggestions. 🌿"
-                    : emailDeliveryStatus === 'pending'
-                      ? 'Your personalized wellness report is currently being prepared and will arrive in your inbox shortly.'
-                      : emailDeliveryStatus === 'not_configured'
-                        ? 'Your assessment and personalized report are saved safely in your account. You can read the full report anytime under Saved Reports. Email delivery is not configured yet.'
-                        : "Your assessment and personalized report are saved in your account, though we couldn't confirm that the email was sent. You can view your full report anytime or retry email delivery below."}
-                </p>
-
-                {registeredEmail && emailDeliveryStatus !== 'not_configured' && (
-                  <p className="mt-1.5 inline-flex max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 rounded-[9px_6px_10px_7px/7px_9px_6px_8px] border border-[#5e6f49]/30 bg-[#fbfaf5]/88 px-2 py-0.5 text-[10.5px] font-medium text-[#465635] shadow-[1px_1.5px_0_rgba(77,99,56,0.1)] sm:mt-1.5 sm:flex-nowrap sm:items-center sm:gap-1.5 sm:px-2 sm:py-0.5 sm:text-[11px]">
-                    <span className="shrink-0 opacity-80">
-                      {emailDeliveryStatus === 'sent'
-                        ? 'Sent to'
-                        : emailDeliveryStatus === 'pending'
-                          ? 'Destination'
-                          : 'Registered email'}
-                    </span>
-                    <span className="break-all font-semibold text-[#29221d] sm:truncate sm:break-normal">
-                      {registeredEmail}
-                    </span>
-                  </p>
-                )}
-                {emailDeliveryStatus === 'failed' && (
-                  <div className="mt-2 sm:mt-2">
-                    <button
-                      type="button"
-                      disabled={isRetryingEmail}
-                      onClick={() => void submitAssessment(true)}
-                      className="btn-storybook btn-storybook-secondary btn-shape-c min-h-[32px] gap-1 px-2.5 py-1 text-[11px] font-medium sm:min-h-[32px] sm:gap-1.5 sm:px-3 sm:py-1 sm:text-[11.5px]"
-                    >
-                      {isRetryingEmail ? (
-                        <>
-                          <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                          Retrying email delivery...
-                        </>
-                      ) : (
-                        'Retry email delivery'
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
+              />
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:mt-3.5 sm:gap-2.5">
+          <p className="font-handwritten mt-5 text-base font-semibold text-[#6b5d52] sm:text-lg">
+            Taking a gentle moment
+          </p>
+
+          <h2 className="font-editorial mt-1 text-xl leading-snug font-normal text-[#332b25] sm:text-[1.6rem]">
+            MindScope is preparing your reflection...
+          </h2>
+
+          <p className="mt-2.5 max-w-sm text-xs leading-relaxed text-[#66594f] sm:text-sm">
+            We&apos;re crafting your personalized reflection and sending it to your email. Please keep this page open for just a moment.
+          </p>
+
+          <div className="mt-5 inline-flex items-center gap-1.5" aria-hidden="true">
+            <span
+              className={`h-2 w-2 rounded-full bg-[#68794F] ${reducedMotion ? '' : 'animate-chat-dot'}`}
+            />
+            <span
+              className={`h-2 w-2 rounded-full bg-[#93a476] ${reducedMotion ? '' : 'animate-chat-dot'}`}
+              style={reducedMotion ? undefined : { animationDelay: '180ms' }}
+            />
+            <span
+              className={`h-2 w-2 rounded-full bg-[#D8A6A0] ${reducedMotion ? '' : 'animate-chat-dot'}`}
+              style={reducedMotion ? undefined : { animationDelay: '360ms' }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CONFIRMED SUCCESS SCREEN — only rendered after Activepieces confirms delivery
+  if (submissionStatus === 'success') {
+    const confirmedEmail = submittedEmail || user?.email || '';
+
+    return (
+      <div
+        ref={cardRef}
+        role="status"
+        aria-live="polite"
+        className="storybook-sheet mx-auto w-full max-w-xl scroll-mt-16 px-5 py-8 text-center sm:max-w-[560px] sm:scroll-mt-20 sm:px-8 sm:py-10"
+      >
+        <SketchFrame variant="folio" />
+        <SketchCornerSprig
+          variant="blossom"
+          className="absolute top-3 right-3 h-7 w-8 opacity-70 sm:h-9 sm:w-10"
+        />
+
+        <div className="relative z-10 flex flex-col items-center">
+          <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-[#546840]/35 bg-gradient-to-br from-[#e6f0da] via-[#eef5e6] to-[#faf5e8] text-[#455a30] shadow-[2.5px_3.5px_0_rgba(77,99,56,0.18)] sm:h-[72px] sm:w-[72px]">
+            <CheckCircle2 className="h-8 w-8 sm:h-9 sm:w-9" aria-hidden="true" />
+          </div>
+
+          <p className="font-handwritten mt-4 text-base font-semibold text-[#5e6f49] sm:text-lg">
+            MindScope · Wellness Reflection
+          </p>
+
+          <h2 className="font-editorial mt-1 text-[22px] leading-snug font-normal text-[#2f2822] sm:text-[1.75rem]">
+            Your wellness reflection is ready!
+          </h2>
+
+          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[#4f443c] sm:text-[15px]">
+            Your personalized MindScope reflection has been sent to{' '}
+            <span className="font-semibold text-[#2d3b1f] break-all">{confirmedEmail}</span>.
+          </p>
+
+          {safetyLevel && safetyLevel !== 'safe' && (
+            <div className="mt-4 w-full text-left">
+              <CrisisSupportNotice level={safetyLevel} />
+            </div>
+          )}
+
+          <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#5e6f49]/25 bg-[#f2f6eb]/85 px-3.5 py-2 text-xs text-[#435334] sm:text-[13px]">
+            <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Check your inbox (and spam folder just in case).</span>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleReturnToDashboard}
+              className="btn-storybook btn-storybook-sage btn-shape-a min-h-[40px] gap-1.5 px-5 py-2 text-sm font-medium"
+            >
+              Return to Dashboard
+            </button>
             <a
               href="/reports"
-              className="btn-storybook btn-storybook-sage btn-shape-a min-h-[34px] gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:min-h-[36px] sm:px-4 sm:py-1.5 sm:text-[13px]"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateApp('/reports');
+              }}
+              className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[40px] gap-1.5 px-4 py-2 text-sm font-medium"
             >
               View saved reports
             </a>
-            <a
-              href="/assessments"
-              className="btn-storybook btn-storybook-ghost btn-shape-c min-h-[34px] gap-1.5 px-3 py-1.5 text-xs font-medium sm:min-h-[36px] sm:px-3.5 sm:py-1.5 sm:text-[13px]"
-            >
-              View reflections
-            </a>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="btn-storybook btn-storybook-ink btn-shape-b min-h-[34px] gap-1.5 px-3.5 py-1.5 text-xs font-medium sm:min-h-[36px] sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-[13px]"
-            >
-              <RotateCcw className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              Begin another reflection
-            </button>
           </div>
 
-          <p className="mt-2.5 text-center text-[9.5px] leading-snug text-[#8a7d72] sm:mt-3 sm:text-[10.5px] sm:leading-snug">
-            {reflectionSummary?.disclaimer || snapshot.disclaimer}
+          <button
+            type="button"
+            onClick={handleReset}
+            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#6b5d54] underline underline-offset-2 transition-colors hover:text-[#332b25]"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Begin another reflection</span>
+          </button>
+
+          <p className="mt-5 max-w-md text-[10px] leading-snug text-[#8a7d72] sm:text-[10.5px]">
+            MindScope is a self-reflection and wellness space, not a medical or diagnostic service. It does not replace professional mental healthcare.
           </p>
         </div>
       </div>
@@ -853,70 +811,49 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             )}
           </div>
         ) : (
-          /* FINAL STEP: PERSONAL INFORMATION & CONSENT */
+          /* FINAL STEP: AUTHENTICATED ACCOUNT DELIVERY & CONSENT */
           <div>
             <h2 className="font-editorial text-[17px] font-normal leading-snug text-[#332b25] sm:text-[1.35rem] sm:leading-snug">
-              Where should we send your personalized reflection?
+              Ready for your personalized reflection?
             </h2>
-            <p className="mt-1 text-[11.5px] leading-snug text-[#66594f] sm:mt-1 sm:text-[12.5px] sm:leading-snug">
-              We&apos;ll email your personal reflection based on your answers.
+            <p className="mt-1 text-[11.5px] leading-snug text-[#66594f] sm:text-[12.5px]">
+              {user
+                ? 'Your MindScope reflection will be prepared and emailed directly to your account.'
+                : 'Your answers are safely saved. Click Generate Wellness Report to sign in or create an account and receive your report.'}
             </p>
 
             {safetyLevel && safetyLevel !== 'safe' && (
               <CrisisSupportNotice level={safetyLevel} />
             )}
 
-            <div className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
-              <div>
-                <label
-                  htmlFor="mindscope-name"
-                  className="block text-[11.5px] font-medium text-[#3d332c] sm:text-[12px]"
-                >
-                  Name
-                </label>
-                <input
-                  id="mindscope-name"
-                  type="text"
-                  autoComplete="given-name"
-                  required
-                  maxLength={100}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setValidationError('');
-                  }}
-                  placeholder="How should we greet you?"
-                  className="storybook-input mt-0.5 min-h-[34px] w-full px-2.5 py-1 text-[12px] text-[#332b25] placeholder:text-[11.5px] placeholder:text-[#96897d] sm:mt-1 sm:min-h-[36px] sm:px-3 sm:py-1.5 sm:text-[13px] sm:placeholder:text-[12.5px]"
-                />
-              </div>
+            <div className="mt-3 space-y-2.5 sm:mt-3.5">
+              {user ? (
+                <div className="storybook-card storybook-card-sage storybook-card-a flex items-center gap-3 px-3.5 py-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#5e6f49]/30 bg-[#FFFCF5] text-[#4d5f39]">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-editorial text-sm font-medium text-[#2c251f] sm:text-[15px]">
+                      {user.name}
+                    </p>
+                    <p className="truncate text-xs text-[#4f5d3e]">{user.email}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="storybook-card storybook-card-b flex items-center gap-3 px-3.5 py-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#72604f]/25 bg-[#FFFCF5] text-[#5e6f49]">
+                    <Leaf className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <p className="text-xs leading-relaxed text-[#4f443c] sm:text-[12.5px]">
+                    After signing in, we&apos;ll automatically generate and send your report to your verified account email.
+                  </p>
+                </div>
+              )}
 
-              <div>
-                <label
-                  htmlFor="mindscope-email"
-                  className="block text-[11.5px] font-medium text-[#3d332c] sm:text-[12px]"
-                >
-                  Email
-                </label>
-                <input
-                  id="mindscope-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  maxLength={160}
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setValidationError('');
-                  }}
-                  placeholder="you@example.com"
-                  className="storybook-input mt-0.5 min-h-[34px] w-full px-2.5 py-1 text-[12px] text-[#332b25] placeholder:text-[11.5px] placeholder:text-[#96897d] sm:mt-1 sm:min-h-[36px] sm:px-3 sm:py-1.5 sm:text-[13px] sm:placeholder:text-[12.5px]"
-                />
-              </div>
-
-              <div className="pt-0.5 sm:pt-0.5">
+              <div className="pt-0.5">
                 <label
                   htmlFor="mindscope-consent"
-                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-2 p-2 sm:gap-2.5 sm:p-2.5 ${
+                  className={`storybook-option storybook-option-c flex cursor-pointer items-start gap-2 p-2.5 sm:gap-2.5 sm:p-3 ${
                     consent
                       ? 'border-[#5e6f49]/65 bg-[#eef2e6]/88 shadow-[2px_2.5px_0_rgba(94,111,73,0.15)]'
                       : 'border-[#706052]/30 bg-[#f8f3ea]/88 hover:border-[#706052]/50'
@@ -946,23 +883,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                       />
                     </span>
                   </span>
-                  <span className="text-[10.5px] leading-snug text-[#52463d] sm:text-[11.5px] sm:leading-snug">
+                  <span className="text-[11px] leading-snug text-[#52463d] sm:text-[12px]">
                     I agree to receive my MindScope reflection by email and understand it is for self-reflection only, not medical or clinical advice.
                   </span>
                 </label>
               </div>
             </div>
-          </div>
-        )}
-
-        {/* Welcome back banner when returning from Sign In / Sign Up with restored answers */}
-        {isDetailsStep && user && restoredAfterAuth && submissionStatus === 'idle' && (
-          <div
-            role="status"
-            className="storybook-card storybook-card-sage storybook-card-a mt-3 px-3 py-2 text-xs text-[#2f3b24] sm:mt-3.5 sm:px-3.5 sm:text-[12.5px]"
-          >
-            Welcome back — your answers are intact and ready to submit.
-            {!consent ? ' Check the consent box above and click Receive my reflection.' : ''}
           </div>
         )}
 
@@ -990,24 +916,32 @@ export const WellnessAssessment: React.FC = React.memo(() => {
         {validationError && (
           <div
             role="alert"
-            className="storybook-card storybook-card-rose storybook-card-b mt-3 flex items-start gap-2 px-3 py-2 text-xs text-[#7f433f] sm:mt-3.5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[13px]"
+            className="storybook-card storybook-card-rose storybook-card-b mt-3 flex items-start gap-2 px-3 py-2 text-xs text-[#7f433f] sm:mt-3.5 sm:px-3.5 sm:text-[13px]"
           >
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
             <span>{validationError}</span>
           </div>
         )}
 
-        {/* Honest network / webhook error state with safe retry */}
+        {/* Friendly error state with preserved answers & explicit retry button */}
         {submissionStatus === 'error' && submissionError && (
           <div
             role="alert"
-            className="storybook-card storybook-card-rose storybook-card-c mt-3 p-3 text-xs text-[#783f3b] sm:mt-3.5 sm:p-3 sm:text-[13px]"
+            className="storybook-card storybook-card-rose storybook-card-c mt-3 p-3 text-xs text-[#783f3b] sm:mt-3.5 sm:p-3.5 sm:text-[13px]"
           >
-            <div className="flex items-start gap-2 sm:gap-2">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-              <div className="space-y-1.5 sm:space-y-1">
-                <p className="font-medium">Unable to send your reflection right now</p>
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1 space-y-1.5">
+                <p className="font-medium">Unable to generate your reflection right now</p>
                 <p className="text-[11px] leading-relaxed text-[#6b4642] sm:text-xs">{submissionError}</p>
+                <button
+                  type="button"
+                  onClick={() => void submitAssessment()}
+                  className="btn-storybook btn-storybook-secondary btn-shape-c mt-1 min-h-[32px] gap-1.5 px-3 py-1 text-xs font-medium"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1020,12 +954,12 @@ export const WellnessAssessment: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={handlePrevious}
-              disabled={stepIndex === 0 || submissionStatus === 'submitting'}
+              disabled={stepIndex === 0}
               className={`btn-storybook btn-storybook-ghost btn-shape-c min-h-[34px] shrink-0 gap-1 px-2.5 py-1.5 text-xs font-medium sm:min-h-[38px] sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-[13px] ${
                 stepIndex === 0 ? 'pointer-events-none opacity-0' : ''
               }`}
             >
-              <ArrowLeft className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Previous
             </button>
 
@@ -1037,24 +971,15 @@ export const WellnessAssessment: React.FC = React.memo(() => {
                 {currentQuestion?.id === 'improvement_goal' && !answers.improvement_goal.trim()
                   ? 'Skip & continue'
                   : 'Continue'}
-                <ArrowRight className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : (
               <button
                 type="submit"
-                disabled={submissionStatus === 'submitting'}
-                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[34px] gap-1 px-3.5 py-1.5 text-xs font-medium sm:min-h-[38px] sm:gap-1.5 sm:px-5 sm:py-1.5 sm:text-[13px]"
+                disabled={submittingRef.current}
+                className="btn-storybook btn-storybook-rose btn-shape-a min-h-[36px] gap-1.5 px-4 py-1.5 text-xs font-medium sm:min-h-[40px] sm:px-5 sm:py-2 sm:text-[13px]"
               >
-                {submissionStatus === 'submitting' ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                    Sending...
-                  </>
-                ) : submissionStatus === 'error' ? (
-                  'Try sending again'
-                ) : (
-                  'Receive my reflection'
-                )}
+                {submissionStatus === 'error' ? 'Retry Wellness Report' : 'Generate Wellness Report'}
               </button>
             )}
           </div>

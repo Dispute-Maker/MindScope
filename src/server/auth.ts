@@ -92,6 +92,11 @@ declare global {
   namespace Express {
     interface Request {
       authUserId?: ObjectId;
+      authAccount?: {
+        id: ObjectId;
+        name: string;
+        email: string;
+      };
     }
   }
 }
@@ -641,6 +646,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
         return;
       }
       req.authUserId = user._id;
+      req.authAccount = {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      };
       next();
     })
     .catch((error: unknown) => authFailure(res, error, 'authorization'));
@@ -655,6 +665,13 @@ export function authUserId(req: Request): ObjectId {
     throw new Error('AUTHENTICATED_USER_REQUIRED');
   }
   return req.authUserId;
+}
+
+export function authAccount(req: Request): { id: ObjectId; name: string; email: string } {
+  if (!req.authAccount) {
+    throw new Error('AUTHENTICATED_USER_REQUIRED');
+  }
+  return req.authAccount;
 }
 
 export function registerAuthRoutes(app: Application): void {

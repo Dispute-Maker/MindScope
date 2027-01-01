@@ -496,6 +496,11 @@ function requireAuth(req, res, next) {
       return;
     }
     req.authUserId = user._id;
+    req.authAccount = {
+      id: user._id,
+      name: user.name,
+      email: user.email
+    };
     next();
   }).catch((error) => authFailure(res, error, "authorization"));
 }
@@ -507,6 +512,12 @@ function authUserId(req) {
     throw new Error("AUTHENTICATED_USER_REQUIRED");
   }
   return req.authUserId;
+}
+function authAccount(req) {
+  if (!req.authAccount) {
+    throw new Error("AUTHENTICATED_USER_REQUIRED");
+  }
+  return req.authAccount;
 }
 function registerAuthRoutes(app) {
   const googlePassport = new passport.Passport();
@@ -1656,24 +1667,55 @@ function parseActivepiecesChatResponseText(rawText) {
   }
   return trimmed;
 }
+var activeAssessmentUsers = /* @__PURE__ */ new Set();
+function formatAssessmentWebhookAnswers(answers) {
+  return ASSESSMENT_QUESTIONS.map((q) => {
+    if (q.type === "scale") {
+      return {
+        question: q.prompt,
+        answer: getScaleLabel(q.id, answers[q.id])
+      };
+    }
+    if (q.id === "duration") {
+      return {
+        question: q.prompt,
+        answer: DURATION_LABELS[answers.duration] || answers.duration
+      };
+    }
+    if (q.id === "safety_check") {
+      const matched = q.choiceOptions?.find((option) => option.value === answers.safety_check);
+      return {
+        question: q.prompt,
+        answer: matched?.label || answers.safety_check
+      };
+    }
+    return {
+      question: q.prompt,
+      answer: answers.improvement_goal.trim() || "Skipped (not specified)"
+    };
+  });
+}
+function isConfirmedWebhookPayload(parsed, rawText) {
+  const trimmed = rawText.trim();
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(trimmed)) {
+    return false;
+  }
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const obj = parsed;
+    const rawStatus = typeof obj.status === "string" ? obj.status.trim().toLowerCase() : "";
+    if (obj.success === false || obj.emailSent === false || rawStatus === "failed" || rawStatus === "error" || typeof obj.error === "string" && obj.error.trim().length > 0) {
+      return false;
+    }
+  }
+  return true;
+}
 function validateAndSanitizeSubmission(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { valid: false, error: "Please complete the assessment before submitting." };
   }
   const record = body;
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  const email = typeof record.email === "string" ? record.email.trim().toLowerCase() : "";
   const consent = record.consent === true;
   const rawAnswers = record.answers;
-  if (name.length < 1 || name.length > 100) {
-    return { valid: false, error: "Please share your name (up to 100 characters)." };
-  }
-  if (!EMAIL_PATTERN2.test(email) || email.length > 160) {
-    return {
-      valid: false,
-      error: "Please enter a valid email address so we can send your reflection."
-    };
-  }
   if (!consent) {
     return {
       valid: false,
@@ -1725,8 +1767,6 @@ function validateAndSanitizeSubmission(body) {
   return {
     valid: true,
     data: {
-      name,
-      email,
       consent,
       answers: sanitizedAnswers
     }
@@ -2063,6 +2103,15 @@ async function createApp(options = {}) {
   });
   app.post("/api/assessment", loadAuthSession, requireAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && !isOriginAllowedForRequest(req, requestOrigin)) {
+      res.status(403).json({
+        success: false,
+        code: "FORBIDDEN_ORIGIN",
+        error: "Request origin is not permitted."
+      });
+      return;
+    }
     const clientIp = req.ip || "unknown";
     const limit = assessmentLimiter.check(clientIp);
     if (!limit.allowed) {
@@ -2071,6 +2120,16 @@ async function createApp(options = {}) {
         success: false,
         code: "RATE_LIMITED",
         error: "Too many submissions in a short window. Please wait a few minutes and try again."
+      });
+      return;
+    }
+    const account = authAccount(req);
+    const ownerKey = account.id.toHexString();
+    if (activeAssessmentUsers.has(ownerKey)) {
+      res.status(409).json({
+        success: false,
+        code: "SUBMISSION_IN_PROGRESS",
+        error: "Your wellness reflection is already being prepared. Please wait a moment."
       });
       return;
     }
@@ -2083,172 +2142,171 @@ async function createApp(options = {}) {
       });
       return;
     }
-    const { name, email, consent, answers } = validation.data;
-    const reflection = buildGroundedReflection(name, answers);
-    const wellnessResponses = ASSESSMENT_QUESTIONS.filter((q) => q.id !== "safety_check").map(
-      (q) => {
-        if (q.type === "scale") {
-          const val = answers[q.id];
-          return {
-            id: q.id,
-            question: q.prompt,
-            value: val,
-            label: getScaleLabel(q.id, val),
-            scale: "1-5"
-          };
-        }
-        if (q.id === "duration") {
-          return {
-            id: q.id,
-            question: q.prompt,
-            value: answers.duration,
-            label: DURATION_LABELS[answers.duration] || answers.duration
-          };
-        }
-        return {
-          id: q.id,
-          question: q.prompt,
-          value: answers.improvement_goal,
-          label: answers.improvement_goal || "Not specified"
-        };
-      }
-    );
-    const payload = {
-      source: "MindScope Web Experience",
-      submittedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      user: {
-        name,
-        email,
-        consentGiven: consent,
-        consentStatement: "User consented to processing their responses to generate and email a personalized non-diagnostic MindScope wellness reflection."
-      },
-      // Convenience top-level fields for Activepieces flow mappings
-      name,
-      email,
-      consent,
-      answers: {
-        emotional_state: answers.emotional_state,
-        stress_frequency: answers.stress_frequency,
-        sleep_quality: answers.sleep_quality,
-        energy_level: answers.energy_level,
-        concentration: answers.concentration,
-        worry_anxiety: answers.worry_anxiety,
-        emotional_expression: answers.emotional_expression,
-        social_support: answers.social_support,
-        daily_impact: answers.daily_impact,
-        duration: answers.duration,
-        duration_label: DURATION_LABELS[answers.duration],
-        improvement_goal: answers.improvement_goal
-      },
-      detailedResponses: wellnessResponses,
-      safetyCheck: {
-        status: answers.safety_check,
-        requiresImmediateSupportNotice: answers.safety_check !== "safe",
-        excludedFromWellnessScoring: true
-      },
-      nonDiagnosticNotice: "MindScope provides personal self-reflection only and is not a clinical or medical diagnosis.",
-      generatedReflection: reflection
-    };
-    const requestedRecordId = typeof req.body?.existingRecordId === "string" ? req.body.existingRecordId.trim() : "";
-    let savedRecordId = "";
+    activeAssessmentUsers.add(ownerKey);
     try {
-      const db = await getAuthDatabase();
-      const ownerId = authUserId(req);
-      if (requestedRecordId) {
-        const existingRecord = await findWellnessRecord(db, ownerId, requestedRecordId);
-        if (existingRecord) {
-          savedRecordId = existingRecord._id.toHexString();
+      const { answers } = validation.data;
+      const verifiedName = account.name.trim() || "MindScope Member";
+      const verifiedEmail = account.email.trim().toLowerCase();
+      if (!EMAIL_PATTERN2.test(verifiedEmail)) {
+        res.status(400).json({
+          success: false,
+          code: "INVALID_ACCOUNT_EMAIL",
+          error: "Your account email could not be verified. Please sign in again."
+        });
+        return;
+      }
+      const reflection = buildGroundedReflection(verifiedName, answers);
+      const webhookPayload = {
+        name: verifiedName,
+        email: verifiedEmail,
+        answers: formatAssessmentWebhookAnswers(answers)
+      };
+      const requestedRecordId = typeof req.body?.existingRecordId === "string" ? req.body.existingRecordId.trim() : "";
+      let savedRecordId = "";
+      try {
+        const db = await getAuthDatabase();
+        if (requestedRecordId) {
+          const existingRecord = await findWellnessRecord(db, account.id, requestedRecordId);
+          if (existingRecord) {
+            savedRecordId = existingRecord._id.toHexString();
+          }
         }
-      }
-      if (!savedRecordId) {
-        const savedRecord = await saveWellnessRecord(db, ownerId, answers, reflection);
-        savedRecordId = savedRecord._id.toHexString();
-      }
-    } catch {
-      console.error("Account wellness record could not be saved");
-      res.status(503).json({
-        success: false,
-        code: "SERVICE_UNAVAILABLE",
-        error: "Your reflection could not be safely saved right now. Please try again shortly."
-      });
-      return;
-    }
-    const webhookUrl = getAssessmentWebhookUrl();
-    if (!webhookUrl) {
-      res.status(200).json({
-        success: true,
-        recordId: savedRecordId,
-        deliveredToWebhook: false,
-        emailDeliveryStatus: "not_configured",
-        reflection
-      });
-      return;
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45e3);
-    try {
-      const webhookResponse = await fetch(webhookUrl, {
-        method: "POST",
-        headers: buildActivepiecesHeaders(),
-        body: JSON.stringify({ ...payload, recordId: savedRecordId }),
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-      const responseText = await webhookResponse.text();
-      let parsedWebhookData = null;
-      if (responseText) {
-        try {
-          parsedWebhookData = JSON.parse(responseText);
-        } catch {
-          parsedWebhookData = null;
+        if (!savedRecordId) {
+          const savedRecord = await saveWellnessRecord(db, account.id, answers, reflection);
+          savedRecordId = savedRecord._id.toHexString();
         }
+      } catch {
+        console.error("Account wellness record could not be saved");
+        res.status(503).json({
+          success: false,
+          code: "SERVICE_UNAVAILABLE",
+          error: "Your reflection could not be safely saved right now. Please try again shortly."
+        });
+        return;
       }
-      if (webhookResponse.status === 429) {
+      const webhookUrl = getAssessmentWebhookUrl();
+      if (!webhookUrl) {
         res.status(200).json({
           success: true,
           recordId: savedRecordId,
+          accountName: verifiedName,
+          accountEmail: verifiedEmail,
           deliveredToWebhook: false,
-          emailDeliveryStatus: "failed",
+          emailDeliveryStatus: "not_configured",
           reflection
         });
         return;
       }
-      if (!webhookResponse.ok) {
-        console.error(`Assessment upstream responded with HTTP ${webhookResponse.status}`);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 45e3);
+      const startedAt = Date.now();
+      let webhookHost = "unknown";
+      try {
+        webhookHost = new URL(webhookUrl).hostname.toLowerCase();
+      } catch {
+      }
+      try {
+        const webhookResponse = await fetch(webhookUrl, {
+          method: "POST",
+          headers: buildActivepiecesHeaders(),
+          body: JSON.stringify(webhookPayload),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        const responseText = await webhookResponse.text();
+        let parsedWebhookData = null;
+        if (responseText) {
+          try {
+            parsedWebhookData = JSON.parse(responseText);
+          } catch {
+            parsedWebhookData = null;
+          }
+        }
+        if (webhookResponse.status === 429) {
+          console.error("Assessment upstream rate limited", {
+            status: 429,
+            durationMs: Date.now() - startedAt,
+            host: webhookHost
+          });
+          res.status(429).json({
+            success: false,
+            code: "RATE_LIMITED",
+            recordId: savedRecordId,
+            deliveredToWebhook: false,
+            emailDeliveryStatus: "failed",
+            error: "Our reflection service is briefly busy. Your answers are saved \u2014 please try again in a minute."
+          });
+          return;
+        }
+        if (!webhookResponse.ok) {
+          console.error(`Assessment upstream responded with HTTP ${webhookResponse.status}`, {
+            status: webhookResponse.status,
+            durationMs: Date.now() - startedAt,
+            host: webhookHost
+          });
+          res.status(502).json({
+            success: false,
+            code: "UPSTREAM_ERROR",
+            recordId: savedRecordId,
+            deliveredToWebhook: false,
+            emailDeliveryStatus: "failed",
+            error: "We could not generate your wellness reflection just now. Your answers are safely preserved \u2014 please try again."
+          });
+          return;
+        }
+        if (!isConfirmedWebhookPayload(parsedWebhookData, responseText)) {
+          console.error("Assessment upstream returned an unconfirmed or invalid response", {
+            status: webhookResponse.status,
+            bodyLength: responseText.length,
+            durationMs: Date.now() - startedAt,
+            host: webhookHost
+          });
+          res.status(502).json({
+            success: false,
+            code: "INVALID_UPSTREAM_RESPONSE",
+            recordId: savedRecordId,
+            deliveredToWebhook: false,
+            emailDeliveryStatus: "failed",
+            error: "The reflection workflow did not confirm completion. Your answers are safely preserved \u2014 please retry."
+          });
+          return;
+        }
+        const safeWebhookMeta = parsedWebhookData && typeof parsedWebhookData === "object" && !Array.isArray(parsedWebhookData) ? {
+          status: typeof parsedWebhookData.status === "string" ? parsedWebhookData.status : void 0,
+          emailSent: typeof parsedWebhookData.emailSent === "boolean" ? parsedWebhookData.emailSent : void 0,
+          success: typeof parsedWebhookData.success === "boolean" ? parsedWebhookData.success : void 0
+        } : void 0;
         res.status(200).json({
           success: true,
           recordId: savedRecordId,
+          accountName: verifiedName,
+          accountEmail: verifiedEmail,
+          deliveredToWebhook: true,
+          emailDeliveryStatus: "sent",
+          reflection,
+          webhookResponse: safeWebhookMeta
+        });
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const isTimeout = err instanceof Error && err.name === "AbortError";
+        console.error(
+          `Assessment delivery request failed (${isTimeout ? "timeout" : err instanceof Error ? err.name : "error"})`,
+          {
+            durationMs: Date.now() - startedAt,
+            host: webhookHost
+          }
+        );
+        res.status(isTimeout ? 504 : 502).json({
+          success: false,
+          code: isTimeout ? "TIMEOUT" : "UPSTREAM_ERROR",
+          recordId: savedRecordId,
           deliveredToWebhook: false,
           emailDeliveryStatus: "failed",
-          reflection
+          error: isTimeout ? "Preparing your reflection took a little too long. Your answers are safely preserved \u2014 please retry." : "We could not reach the reflection service right now. Your answers are safely preserved \u2014 please retry."
         });
-        return;
       }
-      const safeWebhookMeta = parsedWebhookData && typeof parsedWebhookData === "object" && !Array.isArray(parsedWebhookData) ? {
-        status: typeof parsedWebhookData.status === "string" ? parsedWebhookData.status : void 0,
-        emailSent: typeof parsedWebhookData.emailSent === "boolean" ? parsedWebhookData.emailSent : void 0,
-        success: typeof parsedWebhookData.success === "boolean" ? parsedWebhookData.success : void 0
-      } : void 0;
-      res.status(200).json({
-        success: true,
-        recordId: savedRecordId,
-        deliveredToWebhook: true,
-        reflection,
-        webhookResponse: safeWebhookMeta
-      });
-    } catch (err) {
-      clearTimeout(timeoutId);
-      const isTimeout = err instanceof Error && err.name === "AbortError";
-      console.error(
-        `Assessment delivery request failed (${isTimeout ? "timeout" : err instanceof Error ? err.name : "error"})`
-      );
-      res.status(200).json({
-        success: true,
-        recordId: savedRecordId,
-        deliveredToWebhook: false,
-        emailDeliveryStatus: "failed",
-        reflection
-      });
+    } finally {
+      activeAssessmentUsers.delete(ownerKey);
     }
   });
   app.all("/api/*", (_req, res) => {
