@@ -32,8 +32,8 @@ import {
   type ScaleQuestionId,
 } from './src/lib/assessmentData.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta.url ? fileURLToPath(import.meta.url) : '';
+const __dirname = __filename ? path.dirname(__filename) : process.cwd();
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -138,7 +138,10 @@ const CUE_CACHE_OVERRIDE: Partial<Record<VoiceCueId, string>> = {
   rest: 'v2-zephyr-rest',
   completion: 'v2-zephyr-relaxed-closing',
 };
-const VOICE_CACHE_DIR = path.resolve(__dirname, '.cache', 'breathing-voice');
+const VOICE_CACHE_DIR =
+  process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+    ? path.join('/tmp', 'mindscope-breathing-voice')
+    : path.resolve(__dirname, '.cache', 'breathing-voice');
 const voiceMemoryCache = new Map<VoiceCueId, Buffer>();
 const voiceInFlight = new Map<VoiceCueId, Promise<Buffer>>();
 
@@ -1500,7 +1503,7 @@ async function startServer() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (process.argv[1] && __filename && path.resolve(process.argv[1]) === __filename) {
   startServer().catch((err) => {
     console.error('Failed to start MindScope server:', err instanceof Error ? err.message : err);
     process.exit(1);

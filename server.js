@@ -1234,8 +1234,8 @@ function buildGroundedReflection(name, answers) {
 }
 
 // server.ts
-var __filename = fileURLToPath(import.meta.url);
-var __dirname = path.dirname(__filename);
+var __filename = import.meta.url ? fileURLToPath(import.meta.url) : "";
+var __dirname = __filename ? path.dirname(__filename) : process.cwd();
 var IS_PRODUCTION = process.env.NODE_ENV === "production";
 function parsePort(raw) {
   const num = Number(raw);
@@ -1312,7 +1312,7 @@ var CUE_CACHE_OVERRIDE = {
   rest: "v2-zephyr-rest",
   completion: "v2-zephyr-relaxed-closing"
 };
-var VOICE_CACHE_DIR = path.resolve(__dirname, ".cache", "breathing-voice");
+var VOICE_CACHE_DIR = process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME ? path.join("/tmp", "mindscope-breathing-voice") : path.resolve(__dirname, ".cache", "breathing-voice");
 var voiceMemoryCache = /* @__PURE__ */ new Map();
 var voiceInFlight = /* @__PURE__ */ new Map();
 function isValidVoiceCue(value) {
@@ -2401,7 +2401,7 @@ async function startServer() {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (process.argv[1] && __filename && path.resolve(process.argv[1]) === __filename) {
   startServer().catch((err) => {
     console.error("Failed to start MindScope server:", err instanceof Error ? err.message : err);
     process.exit(1);
